@@ -1,10 +1,10 @@
 * ###################### genesysmod_timeseries_timeslices.gms #######################
 *
-* GENeSYS-MOD v3.0 [Global Energy System Model]  ~ December 2020
+* GENeSYS-MOD v3.1 [Global Energy System Model]  ~ March 2022
 *
 * Based on OSEMOSYS 2011.07.07 conversion to GAMS by Ken Noble, Noble-Soft Systems - August 2012
 *
-* Updated to newest OSeMOSYS-Version (2016.08) and further improved with additional equations 2016 - 2020
+* Updated to newest OSeMOSYS-Version (2016.08) and further improved with additional equations 2016 - 2022
 * by Konstantin Löffler, Thorsten Burandt, Karlo Hainsch
 *
 * #############################################################

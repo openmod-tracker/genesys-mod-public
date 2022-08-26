@@ -1,10 +1,10 @@
 * ###################### genesysmod_equ.gms #######################
 *
-* GENeSYS-MOD v3.0 [Global Energy System Model]  ~ December 2020
+* GENeSYS-MOD v3.1 [Global Energy System Model]  ~ March 2022
 *
 * Based on OSEMOSYS 2011.07.07 conversion to GAMS by Ken Noble, Noble-Soft Systems - August 2012
 *
-* Updated to newest OSeMOSYS-Version (2016.08) and further improved with additional equations 2016 - 2020
+* Updated to newest OSeMOSYS-Version (2016.08) and further improved with additional equations 2016 - 2022
 * by Konstantin Löffler, Thorsten Burandt, Karlo Hainsch
 *
 * #############################################################
@@ -40,7 +40,9 @@ cost.. z =e= sum((y,r), TotalDiscountedCost(y,r))
 + sum((y,r), DiscountedAnnualTotalTradeCosts(y,r))
 + sum((y,f,r,rr), DiscountedNewTradeCapacityCosts(y,f,r,rr))
 + sum((y,f,r), DiscountedAnnualCurtailmentCost(y,f,r))
-+ sum((y,r,f,t),RegionalBaseYearProduction_neg(y,r,t,f)*9999);
++ sum((y,r,f,t),RegionalBaseYearProduction_neg(y,r,t,f)*9999)
++ sum((y,r,f,t),BaseYearOvershoot(r,t,f,y)*999)
+- sum((y,r),DiscountedSalvageValueTransmission(y,r))
 ;
 
 * #########################
@@ -170,24 +172,42 @@ CAa2_TotalAnnualCapacity(y,t,r)$(AccumulatedNewCapacity.up(y,t,r) > 0 or Residua
 TotalCapacityAnnual.fx(y,t,r)$(AccumulatedNewCapacity.up(y,t,r) = 0 and ResidualCapacity(r,t,y) = 0) = 0;
 AccumulatedNewCapacity.fx(y,t,r)$(AccumulatedNewCapacity.up(y,t,r) = 0) = 0;
 
-equation CAa3_TotalActivityOfEachTechnology(YEAR_FULL,TECHNOLOGY,TIMESLICE_FULL,REGION_FULL);
-CAa3_TotalActivityOfEachTechnology(y,t,l,r)$(CapacityFactor(r,t,l,y) > 0 and AvailabilityFactor(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0).. sum(m, RateOfActivity(y,l,t,m,r)) =e= RateOfTotalActivity(y,l,t,r);
-RateOfTotalActivity.fx(y,l,t,r)$(CapacityFactor(r,t,l,y) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0) = 0;
-RateOfActivity.fx(y,l,t,m,r)$(CapacityFactor(r,t,l,y) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0) = 0;
+parameter CanBuildTechnology(YEAR_FULL, TECHNOLOGY, REGION_FULL);
+CanBuildTechnology(y,t,r)$
+(TotalAnnualMaxCapacity(r,t,y)*
+ sum(l,CapacityFactor(r,t,l,y))*
+ AvailabilityFactor(r,t,y)*
+ TotalTechnologyModelPeriodActivityUpperLimit(r,t)*
+ TotalTechnologyAnnualActivityUpperLimit(r,t,y)
+ > 0 and TotalCapacityAnnual.up(y,t,r) > 0) = 1;
+
+RateOfActivity.fx(y,l,t,m,r)$
+  (CapacityFactor(r,t,l,y) = 0
+or AvailabilityFactor(r,t,y) = 0
+or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0
+or TotalTechnologyAnnualActivityUpperLimit(r,t,y) = 0
+or TotalAnnualMaxCapacity(r,t,y) = 0
+or TotalCapacityAnnual.up(y,t,r) = 0
+) = 0;
+
+*equation CAa3_TotalActivityOfEachTechnology(YEAR_FULL,TECHNOLOGY,TIMESLICE_FULL,REGION_FULL);
+*CAa3_TotalActivityOfEachTechnology(y,t,l,r)$(CapacityFactor(r,t,l,y) > 0 and AvailabilityFactor(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0).. sum(m, RateOfActivity(y,l,t,m,r)) =e= RateOfTotalActivity(y,l,t,r);
+*RateOfTotalActivity.fx(y,l,t,r)$(CapacityFactor(r,t,l,y) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0) = 0;
+*RateOfActivity.fx(y,l,t,m,r)$(CapacityFactor(r,t,l,y) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0) = 0;
 
 $ifthen  %switch_intertemporal% == 1
 equation CAa4_Constraint_Capacity(REGION_FULL,TIMESLICE_FULL,TECHNOLOGY,YEAR_FULL);
-CAa4_Constraint_Capacity(r,l,t,y)$(CapacityFactor(r,t,l,y) > 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0).. RateOfTotalActivity(y,l,t,r) =e= TotalActivityPerYear(r,l,t,y) - DispatchDummy(r,l,t,y)*TagDispatchableTechnology(t);
-TotalActivityPerYear.fx(r,l,t,y)$(CapacityFactor(r,t,l,y) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0 or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0) = 0;
+CAa4_Constraint_Capacity(r,l,t,y)$(CapacityFactor(r,t,l,y) > 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0).. RateOfTotalActivity(y,l,t,r) =e= TotalActivityPerYear(r,l,t,y)*AvailabilityFactor(r,t,y) - DispatchDummy(r,l,t,y)*TagDispatchableTechnology(t);
+*TotalActivityPerYear.fx(r,l,t,y)$(CapacityFactor(r,t,l,y) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0 or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0) = 0;
 
 equation CAaT_TotalActivityPerYear_Intertemporal(REGION_FULL,TIMESLICE_FULL,TECHNOLOGY,YEAR_FULL);
-CAaT_TotalActivityPerYear_Intertemporal(r,l,t,y)$((sum(yy$((YearVal(y)-YearVal(yy) < OperationalLife(r,t)) AND (YearVal(y)-YearVal(yy) >= 0)),CapacityFactor(r,t,l,yy)) > 0 or CapacityFactor(r,t,l,'2015') > 0) and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0).. TotalActivityPerYear(r,l,t,y) =e= sum(yy$((YearVal(y)-YearVal(yy) < OperationalLife(r,t)) AND (YearVal(y)-YearVal(yy) >= 0)),(NewCapacity(yy,t,r) * CapacityFactor(r,t,l,yy) * CapacityToActivityUnit(r,t)))+(ResidualCapacity(r,t,y)*CapacityFactor(r,t,l,'2015') * CapacityToActivityUnit(r,t));
-TotalActivityPerYear.fx(r,l,t,y)$((sum(yy$((YearVal(y)-YearVal(yy) < OperationalLife(r,t)) AND (YearVal(y)-YearVal(yy) >= 0)),CapacityFactor(r,t,l,yy)) = 0 and CapacityFactor(r,t,l,'2015') = 0) or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0) = 0;
+CAaT_TotalActivityPerYear_Intertemporal(r,l,t,y)$((sum(yy$((YearVal(y)-YearVal(yy) < OperationalLife(r,t)) AND (YearVal(y)-YearVal(yy) >= 0)),CapacityFactor(r,t,l,yy)) > 0 or CapacityFactor(r,t,l,'%year%') > 0) and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0).. TotalActivityPerYear(r,l,t,y) =e= sum(yy$((YearVal(y)-YearVal(yy) < OperationalLife(r,t)) AND (YearVal(y)-YearVal(yy) >= 0)),(NewCapacity(yy,t,r) * CapacityFactor(r,t,l,yy) * CapacityToActivityUnit(r,t)))+(ResidualCapacity(r,t,y)*CapacityFactor(r,t,l,'%year%') * CapacityToActivityUnit(r,t));
+*TotalActivityPerYear.fx(r,l,t,y)$((sum(yy$((YearVal(y)-YearVal(yy) < OperationalLife(r,t)) AND (YearVal(y)-YearVal(yy) >= 0)),CapacityFactor(r,t,l,yy)) = 0 and CapacityFactor(r,t,l,'2015') = 0) or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0) = 0;
 $else
 
 equation CAa4_Constraint_Capacity(REGION_FULL,TIMESLICE_FULL,TECHNOLOGY,YEAR_FULL);
-CAa4_Constraint_Capacity(r,l,t,y)$(CapacityFactor(r,t,l,y) > 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0).. RateOfTotalActivity(y,l,t,r) =e= TotalCapacityAnnual(y,t,r) * CapacityFactor(r,t,l,y) * CapacityToActivityUnit(r,t) - DispatchDummy(r,l,t,y)*TagDispatchableTechnology(t);
-TotalActivityPerYear.fx(r,l,t,y)$(CapacityFactor(r,t,l,y) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0 or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0) = 0;
+CAa4_Constraint_Capacity(r,l,t,y)$(CapacityFactor(r,t,l,y) > 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0).. sum(m, RateOfActivity(y,l,t,m,r)) =e= TotalCapacityAnnual(y,t,r) * CapacityFactor(r,t,l,y) * CapacityToActivityUnit(r,t) *AvailabilityFactor(r,t,y) - DispatchDummy(r,l,t,y)*TagDispatchableTechnology(t);
+*TotalActivityPerYear.fx(r,l,t,y)$(CapacityFactor(r,t,l,y) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0 or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0) = 0;
 $endif
 
 $ifthen  %UseMipSolver% == yes
@@ -199,57 +219,49 @@ $endif
 * ############### Capacity Adequacy B #############
 *
 equation CAb1_PlannedMaintenance(YEAR_FULL,TECHNOLOGY,REGION_FULL);
-CAb1_PlannedMaintenance(y,t,r)$(AvailabilityFactor(r,t,y)<1 and TagDispatchableTechnology(t)=1 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0 and TotalCapacityAnnual.up(y,t,r) > 0).. sum(l, RateOfTotalActivity(y,l,t,r)*YearSplit(l,y)) =l= sum(l,TotalCapacityAnnual(y,t,r)*CapacityFactor(r,t,l,y)*YearSplit(l,y)*AvailabilityFactor(r,t,y)*CapacityToActivityUnit(r,t));
-RateOfTotalActivity.fx(y,l,t,r)$(CapacityFactor(r,t,l,y) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0 or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0 or TotalCapacityAnnual.up(y,t,r) = 0) = 0;
+CAb1_PlannedMaintenance(y,t,r)$(AvailabilityFactor(r,t,y)<1 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0 and TotalCapacityAnnual.up(y,t,r) > 0).. sum(l, sum(m, RateOfActivity(y,l,t,m,r))*YearSplit(l,y)) =l= sum(l,TotalCapacityAnnual(y,t,r)*CapacityFactor(r,t,l,y)*YearSplit(l,y)*AvailabilityFactor(r,t,y)*CapacityToActivityUnit(r,t));
+*RateOfTotalActivity.fx(y,l,t,r)$(CapacityFactor(r,t,l,y) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0 or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0 or TotalCapacityAnnual.up(y,t,r) = 0) = 0;
 
 *
 * ##############* Energy Balance A #############
 *
 
-parameter CanBuildTechnology(YEAR_FULL, TECHNOLOGY, REGION_FULL);
-CanBuildTechnology(y,t,r)$
-(TotalAnnualMaxCapacity(r,t,y)*
- sum(l,CapacityFactor(r,t,l,y))*
- AvailabilityFactor(r,t,y)*
- TotalTechnologyModelPeriodActivityUpperLimit(r,t)*
- TotalTechnologyAnnualActivityUpperLimit(r,t,y)
- > 0 and TotalCapacityAnnual.up(y,t,r) > 0) = 1;
 
-equation EBa1_RateOfFuelProduction1(YEAR_FULL,TIMESLICE_FULL,FUEL,TECHNOLOGY,MODE_OF_OPERATION,REGION_FULL);
-EBa1_RateOfFuelProduction1(y,l,f,t,m,r)$(OutputActivityRatio(r,t,f,m,y) <> 0 and CanFuelBeProducedByModeByTech(y,f,r,t,m) > 0 and CapacityFactor(r,t,l,y) > 0)..
-         RateOfActivity(y,l,t,m,r)*OutputActivityRatio(r,t,f,m,y) =e= RateOfProductionByTechnologyByMode(y,l,t,m,f,r);
-RateOfProductionByTechnologyByMode.fx(y,l,t,m,f,r)$(OutputActivityRatio(r,t,f,m,y) = 0 or CanFuelBeProducedByModeByTech(y,f,r,t,m) = 0 or CapacityFactor(r,t,l,y) = 0) = 0;
+*equation EBa1_RateOfFuelProduction1(YEAR_FULL,TIMESLICE_FULL,FUEL,TECHNOLOGY,MODE_OF_OPERATION,REGION_FULL);
+*EBa1_RateOfFuelProduction1(y,l,f,t,m,r)$(OutputActivityRatio(r,t,f,m,y) <> 0 and CanFuelBeProducedByModeByTech(y,f,r,t,m) > 0 and CapacityFactor(r,t,l,y) > 0)..
+*         RateOfActivity(y,l,t,m,r)*OutputActivityRatio(r,t,f,m,y) =e= RateOfProductionByTechnologyByMode(y,l,t,m,f,r);
+*RateOfProductionByTechnologyByMode.fx(y,l,t,m,f,r)$(OutputActivityRatio(r,t,f,m,y) = 0 or CanFuelBeProducedByModeByTech(y,f,r,t,m) = 0 or CapacityFactor(r,t,l,y) = 0) = 0;
 
-equation EBa2_RateOfFuelProduction2(YEAR_FULL,TIMESLICE_FULL,FUEL,TECHNOLOGY,REGION_FULL);
-EBa2_RateOfFuelProduction2(y,l,f,t,r)$(sum(m, OutputActivityRatio(r,t,f,m,y)) > 0 and CanFuelBeProducedByTech(y,f,r,t) > 0 and CapacityFactor(r,t,l,y) > 0)..
-         sum(m$(OutputActivityRatio(r,t,f,m,y) <> 0), RateOfProductionByTechnologyByMode(y,l,t,m,f,r)) =e= RateOfProductionByTechnology(y,l,t,f,r);
-RateOfProductionByTechnology.fx(y,l,t,f,r)$(sum(m, OutputActivityRatio(r,t,f,m,y)) = 0 or CanFuelBeProducedByTech(y,f,r,t) = 0 or CapacityFactor(r,t,l,y) = 0) = 0;
+*equation EBa2_RateOfFuelProduction2(YEAR_FULL,TIMESLICE_FULL,FUEL,TECHNOLOGY,REGION_FULL);
+*EBa2_RateOfFuelProduction2(y,l,f,t,r)$(sum(m, OutputActivityRatio(r,t,f,m,y)) > 0 and CanFuelBeProducedByTech(y,f,r,t) > 0 and CapacityFactor(r,t,l,y) > 0)..
+*         sum(m$(OutputActivityRatio(r,t,f,m,y) <> 0), RateOfProductionByTechnologyByMode(y,l,t,m,f,r)) =e= RateOfProductionByTechnology(y,l,t,f,r);
+*RateOfProductionByTechnology.fx(y,l,t,f,r)$(sum(m, OutputActivityRatio(r,t,f,m,y)) = 0 or CanFuelBeProducedByTech(y,f,r,t) = 0 or CapacityFactor(r,t,l,y) = 0) = 0;
 
-equation EBa3_RateOfFuelProduction3(YEAR_FULL,TIMESLICE_FULL,FUEL,REGION_FULL);
-EBa3_RateOfFuelProduction3(y,l,f,r)$(CanFuelBeProducedInTimeslice(y,l,f,r) > 0).. sum(t, RateOfProductionByTechnology(y,l,t,f,r)) =e= RateOfProduction(y,l,f,r);
-RateOfProduction.fx(y,l,f,r)$(CanFuelBeProducedInTimeslice(y,l,f,r) = 0) = 0;
+*equation EBa3_RateOfFuelProduction3(YEAR_FULL,TIMESLICE_FULL,FUEL,REGION_FULL);
+*EBa3_RateOfFuelProduction3(y,l,f,r)$(CanFuelBeProducedInTimeslice(y,l,f,r) > 0).. sum(t, RateOfProductionByTechnology(y,l,t,f,r)) =e= RateOfProduction(y,l,f,r);
+*RateOfProduction.fx(y,l,f,r)$(CanFuelBeProducedInTimeslice(y,l,f,r) = 0) = 0;
 
-equation EBa4_RateOfFuelUse1(YEAR_FULL,TIMESLICE_FULL,FUEL,TECHNOLOGY,MODE_OF_OPERATION,REGION_FULL);
-EBa4_RateOfFuelUse1(y,l,f,t,m,r)$(InputActivityRatio(r,t,f,m,y) <> 0 and CanFuelBeUsedByModeByTech(y,f,r,t,m) > 0 and CapacityFactor(r,t,l,y) > 0)..
-         RateOfActivity(y,l,t,m,r)*InputActivityRatio(r,t,f,m,y) =e= RateOfUseByTechnologyByMode(y,l,t,m,f,r);
-RateOfUseByTechnologyByMode.fx(y,l,t,m,f,r)$(InputActivityRatio(r,t,f,m,y) = 0 or CanFuelBeUsedByModeByTech(y,f,r,t,m) = 0 or CapacityFactor(r,t,l,y) = 0) = 0;
+*equation EBa4_RateOfFuelUse1(YEAR_FULL,TIMESLICE_FULL,FUEL,TECHNOLOGY,MODE_OF_OPERATION,REGION_FULL);
+*EBa4_RateOfFuelUse1(y,l,f,t,m,r)$(InputActivityRatio(r,t,f,m,y) <> 0 and CanFuelBeUsedByModeByTech(y,f,r,t,m) > 0 and CapacityFactor(r,t,l,y) > 0)..
+*         RateOfActivity(y,l,t,m,r)*InputActivityRatio(r,t,f,m,y) =e= RateOfUseByTechnologyByMode(y,l,t,m,f,r);
+*RateOfUseByTechnologyByMode.fx(y,l,t,m,f,r)$(InputActivityRatio(r,t,f,m,y) = 0 or CanFuelBeUsedByModeByTech(y,f,r,t,m) = 0 or CapacityFactor(r,t,l,y) = 0) = 0;
 
-equation EBa5_RateOfFuelUse2(YEAR_FULL,TIMESLICE_FULL,FUEL,TECHNOLOGY,REGION_FULL);
-EBa5_RateOfFuelUse2(y,l,f,t,r)$(sum(m, InputActivityRatio(r,t,f,m,y)) > 0 and CanFuelBeUsedByTech(y,f,r,t) > 0 and CapacityFactor(r,t,l,y) > 0)..
-         sum(m$(InputActivityRatio(r,t,f,m,y) <> 0), RateOfUseByTechnologyByMode(y,l,t,m,f,r)) =e= RateOfUseByTechnology(y,l,t,f,r);
-RateOfUseByTechnology.fx(y,l,t,f,r)$(sum(m, InputActivityRatio(r,t,f,m,y)) = 0 or CanFuelBeUsedByTech(y,f,r,t) = 0 or CapacityFactor(r,t,l,y) = 0) = 0;
+*equation EBa5_RateOfFuelUse2(YEAR_FULL,TIMESLICE_FULL,FUEL,TECHNOLOGY,REGION_FULL);
+*EBa5_RateOfFuelUse2(y,l,f,t,r)$(sum(m, InputActivityRatio(r,t,f,m,y)) > 0 and CanFuelBeUsedByTech(y,f,r,t) > 0 and CapacityFactor(r,t,l,y) > 0)..
+*         sum(m$(InputActivityRatio(r,t,f,m,y) <> 0), RateOfUseByTechnologyByMode(y,l,t,m,f,r)) =e= RateOfUseByTechnology(y,l,t,f,r);
+*RateOfUseByTechnology.fx(y,l,t,f,r)$(sum(m, InputActivityRatio(r,t,f,m,y)) = 0 or CanFuelBeUsedByTech(y,f,r,t) = 0 or CapacityFactor(r,t,l,y) = 0) = 0;
 
-equation EBa6_RateOfFuelUse3(YEAR_FULL,TIMESLICE_FULL,FUEL,REGION_FULL);
-EBa6_RateOfFuelUse3(y,l,f,r)$(CanFuelBeUsedInTimeslice(y,l,f,r) > 0).. sum(t, RateOfUseByTechnology(y,l,t,f,r)) =e= RateOfUse(y,l,f,r);
-RateOfUse.fx(y,l,f,r)$(CanFuelBeUsedInTimeslice(y,l,f,r) = 0) = 0;
+*equation EBa6_RateOfFuelUse3(YEAR_FULL,TIMESLICE_FULL,FUEL,REGION_FULL);
+*EBa6_RateOfFuelUse3(y,l,f,r)$(CanFuelBeUsedInTimeslice(y,l,f,r) > 0).. sum(t, RateOfUseByTechnology(y,l,t,f,r)) =e= RateOfUse(y,l,f,r);
+*RateOfUse.fx(y,l,f,r)$(CanFuelBeUsedInTimeslice(y,l,f,r) = 0) = 0;
 
-equation EBa7_EnergyBalanceEachTS1(YEAR_FULL,TIMESLICE_FULL,FUEL,REGION_FULL);
-EBa7_EnergyBalanceEachTS1(y,l,f,r)$(RateOfProduction.up(y,l,f,r) > 0).. RateOfProduction(y,l,f,r)*YearSplit(l,y) =e= Production(y,l,f,r);
-Production.fx(y,l,f,r)$(RateOfProduction.up(y,l,f,r) = 0) = 0;
+*equation EBa7_EnergyBalanceEachTS1(YEAR_FULL,TIMESLICE_FULL,FUEL,REGION_FULL);
+*EBa7_EnergyBalanceEachTS1(y,l,f,r)$(RateOfProduction.up(y,l,f,r) > 0).. RateOfProduction(y,l,f,r)*YearSplit(l,y) =e= Production(y,l,f,r);
+*Production.fx(y,l,f,r)$(RateOfProduction.up(y,l,f,r) = 0) = 0;
 
-equation EBa8_EnergyBalanceEachTS2(YEAR_FULL,TIMESLICE_FULL,FUEL,REGION_FULL);
-EBa8_EnergyBalanceEachTS2(y,l,f,r)$(RateOfUse.up(y,l,f,r) > 0).. RateOfUse(y,l,f,r)*YearSplit(l,y) =e= Use(y,l,f,r);
-Use.fx(y,l,f,r)$(RateOfUse.up(y,l,f,r) = 0) = 0;
+*equation EBa8_EnergyBalanceEachTS2(YEAR_FULL,TIMESLICE_FULL,FUEL,REGION_FULL);
+*EBa8_EnergyBalanceEachTS2(y,l,f,r)$(RateOfUse.up(y,l,f,r) > 0).. RateOfUse(y,l,f,r)*YearSplit(l,y) =e= Use(y,l,f,r);
+*Use.fx(y,l,f,r)$(RateOfUse.up(y,l,f,r) = 0) = 0;
 
 equation EBa10_EnergyBalanceEachTS4(YEAR_FULL,TIMESLICE_FULL,FUEL,r_full,rr_FULL);
 EBa10_EnergyBalanceEachTS4(y,l,f,r,rr)$(TradeRoute(y,f,r,rr)).. Import(y,l,f,r,rr) =e= Export(y,l,f,rr,r);
@@ -261,7 +273,7 @@ NetTrade.fx(y,l,f,r)$(sum(rr,TradeRoute(y,f,r,rr)) = 0) = 0;
 *Use.fx(y,l,f,r)$(Production.up(y,l,f,r) = 0 and NetTrade.up(y,l,f,r) = 0) = 0;
 
 equation EBa11_EnergyBalanceEachTS5(YEAR_FULL,TIMESLICE_FULL,FUEL,REGION_FULL);
-EBa11_EnergyBalanceEachTS5(y,l,f,r)$(IgnoreFuel(y,f,r) = 0).. Production(y,l,f,r) =e= (Demand(y,l,f,r) + Use(y,l,f,r) + NetTrade(y,l,f,r) + Curtailment(y,l,f,r));
+EBa11_EnergyBalanceEachTS5(y,l,f,r)$(IgnoreFuel(y,f,r) = 0).. sum((t,m)$(OutputActivityRatio(r,t,f,m,y) <> 0), RateOfActivity(y,l,t,m,r)*OutputActivityRatio(r,t,f,m,y))*YearSplit(l,y) =e= (Demand(y,l,f,r) + sum((t,m)$(InputActivityRatio(r,t,f,m,y) <> 0), RateOfActivity(y,l,t,m,r)*InputActivityRatio(r,t,f,m,y))*YearSplit(l,y) + NetTrade(y,l,f,r) + Curtailment(y,l,f,r));
 
 equation EBa12_NetTradeBalance(YEAR_FULL,TIMESLICE_FULL,FUEL,REGION_FULL);
 EBa12_NetTradeBalance(y,l,f,r)$(sum(rr,TradeRoute(y,f,r,rr)) > 0).. sum(rr$(TradeRoute(y,f,r,rr)), Export(y,l,f,r,rr)*(1+TradeLossBetweenRegions(y,f,r,rr)) - Import(y,l,f,r,rr)) =e= NetTrade(y,l,f,r);
@@ -271,40 +283,40 @@ EBa13_CurtailmentAnnual(y,f,r)$(sum(l,Curtailment.up(y,l,f,r)) > 0).. Curtailmen
 CurtailmentAnnual.fx(y,f,r)$(sum(l,Curtailment.up(y,l,f,r)) = 0) = 0;
 
 equation EBa14_SelfSufficiency(YEAR_FULL,FUEL,REGION_FULL);
-EBa14_SelfSufficiency(y,f,r)$(SelfSufficiency(y,f,r) <> 0).. ProductionAnnual(y,f,r) =g= (SpecifiedAnnualDemand(r,f,y)+UseAnnual(y,f,r))*SelfSufficiency(y,f,r);
+EBa14_SelfSufficiency(y,f,r)$(SelfSufficiency(y,f,r) <> 0).. sum((l,t,m)$(OutputActivityRatio(r,t,f,m,y) <> 0), RateOfActivity(y,l,t,m,r)*OutputActivityRatio(r,t,f,m,y)*YearSplit(l,y)) =g= (SpecifiedAnnualDemand(r,f,y)+sum((l,t,m)$(InputActivityRatio(r,t,f,m,y) <> 0), RateOfActivity(y,l,t,m,r)*InputActivityRatio(r,t,f,m,y)*YearSplit(l,y)))*SelfSufficiency(y,f,r);
 
 *
 * ##############* Energy Balance B #############
 *
-equation EBb1_EnergyBalanceEachYear1(YEAR_FULL,FUEL,REGION_FULL);
-EBb1_EnergyBalanceEachYear1(y,f,r)$(IgnoreFuel(y,f,r) = 0).. sum(l, Production(y,l,f,r)) =e= ProductionAnnual(y,f,r);
-ProductionAnnual.fx(y,f,r)$(IgnoreFuel(y,f,r) > 0) = 0;
+*equation EBb1_EnergyBalanceEachYear1(YEAR_FULL,FUEL,REGION_FULL);
+*EBb1_EnergyBalanceEachYear1(y,f,r)$(IgnoreFuel(y,f,r) = 0).. sum(l, Production(y,l,f,r)) =e= ProductionAnnual(y,f,r);
+*ProductionAnnual.fx(y,f,r)$(IgnoreFuel(y,f,r) > 0) = 0;
 
-equation EBb2_EnergyBalanceEachYear2(YEAR_FULL,FUEL,REGION_FULL);
-EBb2_EnergyBalanceEachYear2(y,f,r)$(PureDemandFuel(y,f,r) = 0).. sum(l, Use(y,l,f,r)) =e= UseAnnual(y,f,r);
-UseAnnual.fx(y,f,r)$(PureDemandFuel(y,f,r) > 0) = 0;
+*equation EBb2_EnergyBalanceEachYear2(YEAR_FULL,FUEL,REGION_FULL);
+*EBb2_EnergyBalanceEachYear2(y,f,r)$(PureDemandFuel(y,f,r) = 0).. sum(l, Use(y,l,f,r)) =e= UseAnnual(y,f,r);
+*UseAnnual.fx(y,f,r)$(PureDemandFuel(y,f,r) > 0) = 0;
 
 equation EBb3_EnergyBalanceEachYear3(YEAR_FULL,FUEL,REGION_FULL);
 EBb3_EnergyBalanceEachYear3(y,f,r)$(sum(rr,TradeRoute(y,f,r,rr)) > 0).. sum(l, (NetTrade(y,l,f,r))) =e= NetTradeAnnual(y,f,r);
 NetTradeAnnual.fx(y,f,r)$(sum(rr,TradeRoute(y,f,r,rr)) = 0) = 0;
-NetTradeAnnual.fx(y,f,r)$(UseAnnual.up(y,f,r) = 0 and ProductionAnnual.up(y,f,r) = 0) = 0;
+*NetTradeAnnual.fx(y,f,r)$(UseAnnual.up(y,f,r) = 0 and ProductionAnnual.up(y,f,r) = 0) = 0;
 
 equation EBb4_EnergyBalanceEachYear4(YEAR_FULL,FUEL,REGION_FULL);
-EBb4_EnergyBalanceEachYear4(y,f,r).. ProductionAnnual(y,f,r) =g= UseAnnual(y,f,r) + NetTradeAnnual(y,f,r);
+EBb4_EnergyBalanceEachYear4(y,f,r).. sum((l,t,m)$(OutputActivityRatio(r,t,f,m,y) <> 0), RateOfActivity(y,l,t,m,r)*OutputActivityRatio(r,t,f,m,y)*YearSplit(l,y)) =g= sum((l,t,m)$(InputActivityRatio(r,t,f,m,y) <> 0), RateOfActivity(y,l,t,m,r)*InputActivityRatio(r,t,f,m,y)*YearSplit(l,y)) + NetTradeAnnual(y,f,r);
 
 
 *
 * ##############* Trade Capacities & Investments #############
 *
-equation TrC1_TradeCapacityPowerLinesImport(YEAR_FULL,TIMESLICE_FULL,FUEL,REGION_FULL,rr_full);
-TrC1_TradeCapacityPowerLinesImport(y,l,'Power',r,rr)$(TradeRoute(y,'Power',rr,r) > 0).. (Import(y,l,'Power',r,rr)) =l= TotalTradeCapacity(y,'Power',rr,r)*YearSplit(l,y)*31.536;
-equation TrC1_TradeCapacityPowerLinesExport(YEAR_FULL,TIMESLICE_FULL,FUEL,REGION_FULL,rr_full);
-TrC1_TradeCapacityPowerLinesExport(y,l,'Power',r,rr)$(TradeRoute(y,'Power',r,rr) > 0).. (Export(y,l,'Power',r,rr)) =l= TotalTradeCapacity(y,'Power',r,rr)*YearSplit(l,y)*31.536;
+equation TrC1a_TradeCapacityPowerLinesImport(YEAR_FULL,TIMESLICE_FULL,FUEL,REGION_FULL,rr_full);
+TrC1a_TradeCapacityPowerLinesImport(y,l,'Power',r,rr)$(TradeRoute(y,'Power',rr,r) > 0).. (Import(y,l,'Power',r,rr)) =l= TotalTradeCapacity(y,'Power',rr,r)*YearSplit(l,y)*31.536;
+equation TrC1b_TradeCapacityPowerLinesExport(YEAR_FULL,TIMESLICE_FULL,FUEL,REGION_FULL,rr_full);
+TrC1b_TradeCapacityPowerLinesExport(y,l,'Power',r,rr)$(TradeRoute(y,'Power',r,rr) > 0).. (Export(y,l,'Power',r,rr)) =l= TotalTradeCapacity(y,'Power',r,rr)*YearSplit(l,y)*31.536;
 
 equation TrC2a_TotalTradeCapacity(YEAR_FULL,FUEL,REGION_FULL,rr_full);
-TrC2a_TotalTradeCapacity(y,f,r,rr)$(TradeRoute(y,f,r,rr) > 0 and YearVal(y) = 2015).. TotalTradeCapacity(y,f,r,rr) =e= TradeCapacity(y,f,r,rr);
+TrC2a_TotalTradeCapacity(y,f,r,rr)$(TradeRoute(y,f,r,rr) > 0 and YearVal(y) = %year%).. TotalTradeCapacity(y,f,r,rr) =e= TradeCapacity(y,f,r,rr);
 equation TrC2b_TotalTradeCapacity(YEAR_FULL,FUEL,REGION_FULL,rr_full);
-TrC2b_TotalTradeCapacity(y,f,r,rr)$(TradeRoute(y,f,r,rr) > 0 and YearVal(y) > 2016).. TotalTradeCapacity(y,f,r,rr) =e= TotalTradeCapacity(y-1,f,r,rr) + NewTradeCapacity(y,f,r,rr) + AdditionalTradeCapacity(y,f,r,rr);
+TrC2b_TotalTradeCapacity(y,f,r,rr)$(TradeRoute(y,f,r,rr) > 0 and YearVal(y) > %year%).. TotalTradeCapacity(y,f,r,rr) =e= TotalTradeCapacity(y-1,f,r,rr) + NewTradeCapacity(y,f,r,rr) + AdditionalTradeCapacity(y,f,r,rr);
 equation TrC3_NewTradeCapacityLimit(YEAR_FULL,FUEL,REGION_FULL,rr_full);
 TrC3_NewTradeCapacityLimit(y,f,r,rr)$(TradeRoute(y,f,r,rr) > 0 and GrowthRateTradeCapacity(y,f,r,rr) > 0).. (1+GrowthRateTradeCapacity(y,f,r,rr)*YearlyDifferenceMultiplier(y))*TotalTradeCapacity(y-1,f,r,rr) =g= NewTradeCapacity(y,f,r,rr);
 NewTradeCapacity.fx(y,'Power',r,rr)$(TradeRoute(y,'Power',r,rr) = 0 or GrowthRateTradeCapacity(y,'Power',r,rr) = 0) = 0;
@@ -313,8 +325,13 @@ NewTradeCapacity.fx(y,f,r,rr)$(not sameAs('Power',f)) = 0;
 equation TrC4_NewTradeCapacityCosts(YEAR_FULL,FUEL,REGION_FULL,rr_full);
 TrC4_NewTradeCapacityCosts(y,'Power',r,rr)$(TradeRoute(y,'Power',r,rr) > 0)..  NewTradeCapacity(y,'Power',r,rr)*TradeCapacityGrowthCosts('Power',r,rr)*TradeRoute(y,'Power',r,rr) =e= NewTradeCapacityCosts(y,'Power',r,rr);
 equation TrC5_DiscountedNewTradeCapacityCosts(YEAR_FULL,FUEL,REGION_FULL,rr_full);
-TrC5_DiscountedNewTradeCapacityCosts(y,'Power',r,rr)$(TradeRoute(y,'Power',r,rr) > 0).. NewTradeCapacityCosts(y,'Power',r,rr)/((1+DiscountRate(r))**(YearVal(y)-smin(yy, YearVal(yy))+0.5)) =e= DiscountedNewTradeCapacityCosts(y,'Power',r,rr);
+TrC5_DiscountedNewTradeCapacityCosts(y,'Power',r,rr)$(TradeRoute(y,'Power',r,rr) > 0).. NewTradeCapacityCosts(y,'Power',r,rr)/((1+GeneralDiscountRate(r))**(YearVal(y)-smin(yy, YearVal(yy))+0.5)) =e= DiscountedNewTradeCapacityCosts(y,'Power',r,rr);
 DiscountedNewTradeCapacityCosts.fx(y,f,r,rr)$(TradeRoute(y,f,r,rr) = 0 or (not sameAs('Power',f))) = 0;
+
+$ifthen set switch_symmetric_transmission
+equation TrC1c_SymmetricalTransmissionExpansion(YEAR_FULL,REGION_FULL,RR_FULL);
+TrC1c_SymmetricalTransmissionExpansion(y,r,rr)$(TradeRoute(y,'Power',rr,r) > 0).. NewTradeCapacity(y,'Power',r,rr) =g= NewTradeCapacity(y,'Power',rr,r)*%switch_symmetric_transmission%;
+$endif
 
 *
 * ##############* Trading Costs #############
@@ -324,18 +341,18 @@ Tc1_TradeCosts(y,r)$(sum((f,rr),TradeRoute(y,f,r,rr)) > 0).. sum((l,f,rr)$(Trade
 AnnualTotalTradeCosts.fx(y,r)$(sum((f,rr),TradeRoute(y,f,r,rr)) = 0) = 0;
 
 equation Tc3_DiscountedAnnualTradeCosts(y_full,REGION_FULL);
-Tc3_DiscountedAnnualTradeCosts(y,r)..  AnnualTotalTradeCosts(y,r)/((1+DiscountRate(r))**(YearVal(y)-smin(yy, YearVal(yy))+0.5)) =e= DiscountedAnnualTotalTradeCosts(y,r);
+Tc3_DiscountedAnnualTradeCosts(y,r)..  AnnualTotalTradeCosts(y,r)/((1+GeneralDiscountRate(r))**(YearVal(y)-smin(yy, YearVal(yy))+0.5)) =e= DiscountedAnnualTotalTradeCosts(y,r);
 
 *
 * ##############* Accounting Technology Production/Use #############
 *
-equation Acc1_FuelProductionByTechnology(YEAR_FULL,TIMESLICE_FULL,TECHNOLOGY,FUEL,REGION_FULL);
-Acc1_FuelProductionByTechnology(y,l,t,f,r)$(sum(m, OutputActivityRatio(r,t,f,m,y)) > 0 and CapacityFactor(r,t,l,y) > 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0 and TotalCapacityAnnual.up(y,t,r) > 0).. RateOfProductionByTechnology(y,l,t,f,r) * YearSplit(l,y) =e= ProductionByTechnology(y,l,t,f,r);
-ProductionByTechnology.fx(y,l,t,f,r)$(sum(m, OutputActivityRatio(r,t,f,m,y)) = 0 or CapacityFactor(r,t,l,y) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0 or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0 or TotalCapacityAnnual.up(y,t,r) = 0) = 0;
+*equation Acc1_FuelProductionByTechnology(YEAR_FULL,TIMESLICE_FULL,TECHNOLOGY,FUEL,REGION_FULL);
+*Acc1_FuelProductionByTechnology(y,l,t,f,r)$(sum(m, OutputActivityRatio(r,t,f,m,y)) > 0 and CapacityFactor(r,t,l,y) > 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0 and TotalCapacityAnnual.up(y,t,r) > 0).. RateOfProductionByTechnology(y,l,t,f,r) * YearSplit(l,y) =e= ProductionByTechnology(y,l,t,f,r);
+*ProductionByTechnology.fx(y,l,t,f,r)$(sum(m, OutputActivityRatio(r,t,f,m,y)) = 0 or CapacityFactor(r,t,l,y) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0 or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0 or TotalCapacityAnnual.up(y,t,r) = 0) = 0;
 
-equation Acc2_FuelUseByTechnology(YEAR_FULL,TIMESLICE_FULL,TECHNOLOGY,FUEL,REGION_FULL);
-Acc2_FuelUseByTechnology(y,l,t,f,r)$(sum(m, InputActivityRatio(r,t,f,m,y)) > 0 and CapacityFactor(r,t,l,y) > 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0 and TotalCapacityAnnual.up(y,t,r) > 0).. RateOfUseByTechnology(y,l,t,f,r) * YearSplit(l,y) =e= UseByTechnology(y,l,t,f,r);
-UseByTechnology.fx(y,l,t,f,r)$(sum(m, InputActivityRatio(r,t,f,m,y)) = 0 or CapacityFactor(r,t,l,y) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0 or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0 or TotalCapacityAnnual.up(y,t,r) = 0) = 0;
+*equation Acc2_FuelUseByTechnology(YEAR_FULL,TIMESLICE_FULL,TECHNOLOGY,FUEL,REGION_FULL);
+*Acc2_FuelUseByTechnology(y,l,t,f,r)$(sum(m, InputActivityRatio(r,t,f,m,y)) > 0 and CapacityFactor(r,t,l,y) > 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0 and TotalCapacityAnnual.up(y,t,r) > 0).. RateOfUseByTechnology(y,l,t,f,r) * YearSplit(l,y) =e= UseByTechnology(y,l,t,f,r);
+*UseByTechnology.fx(y,l,t,f,r)$(sum(m, InputActivityRatio(r,t,f,m,y)) = 0 or CapacityFactor(r,t,l,y) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0 or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0 or TotalCapacityAnnual.up(y,t,r) = 0) = 0;
 
 
 equation Acc3_AverageAnnualRateOfActivity(YEAR_FULL,TECHNOLOGY,MODE_OF_OPERATION,REGION_FULL);
@@ -351,7 +368,7 @@ Acc4_ModelPeriodCostByRegion(r)..sum((y), TotalDiscountedCost(y,r)) =e= ModelPer
 equation CC1_UndiscountedCapitalInvestment(YEAR_FULL,TECHNOLOGY,REGION_FULL);
 CC1_UndiscountedCapitalInvestment(y,t,r).. CapitalCost(r,t,y) * NewCapacity(y,t,r) =e= CapitalInvestment(y,t,r);
 equation CC2_DiscountingCapitalInvestmenta(YEAR_FULL,TECHNOLOGY,REGION_FULL);
-CC2_DiscountingCapitalInvestmenta(y,t,r).. CapitalInvestment(y,t,r)/((1+DiscountRate(r))**(YearVal(y)-StartYear)) =e= DiscountedCapitalInvestment(y,t,r);
+CC2_DiscountingCapitalInvestmenta(y,t,r).. CapitalInvestment(y,t,r)/((1+TechnologyDiscountRate(r,t))**(YearVal(y)-StartYear)) =e= DiscountedCapitalInvestment(y,t,r);
 
 *
 * ############### Investment & Capacity Limits #############
@@ -360,36 +377,37 @@ CC2_DiscountingCapitalInvestmenta(y,t,r).. CapitalInvestment(y,t,r)/((1+Discount
 $ifthen %switch_investLimit% == 1
 
 equation CC3_InvestmentLimit(YEAR_FULL);
-CC3_InvestmentLimit(y)$(YearVal(y) > 2015).. sum((t,r),CapitalInvestment(y,t,r)) =l= 1/(smax(yy,Yearval(yy))-smin(yy,YearVal(yy)))*YearlyDifferenceMultiplier(y-1)*InvestmentLimit*sum(yy,sum((t,r),CapitalInvestment(yy,t,r)));
+CC3_InvestmentLimit(y)$(YearVal(y) > %year%).. sum((t,r),CapitalInvestment(y,t,r)) =l= 1/(smax(yy,Yearval(yy))-smin(yy,YearVal(yy)))*YearlyDifferenceMultiplier(y-1)*InvestmentLimit*sum(yy,sum((t,r),CapitalInvestment(yy,t,r)));
 
 
 equation CC4_CapacityLimit(YEAR_FULL,REGION_FULL,TECHNOLOGY);
-CC4_CapacityLimit(y,r,Renewables).. NewCapacity(y,Renewables,r) =l= YearlyDifferenceMultiplier(y-1)*NewRESCapacity*TotalAnnualMaxCapacity(r,Renewables,y);
+CC4_CapacityLimit(y,r,Renewables)$(ord(y)>1).. NewCapacity(y,Renewables,r) =l= YearlyDifferenceMultiplier(y-1)*NewRESCapacity*TotalAnnualMaxCapacity(r,Renewables,y);
 
 equation CC5c_PhaseInLowerLimit(YEAR_FULL,REGION_FULL,TECHNOLOGY,FUEL);
-CC5c_PhaseInLowerLimit(y,r,PhaseInSet,f)$(Yearval(y) > 2015).. ProductionByTechnologyAnnual(y,PhaseInSet,f,r) =g= ProductionByTechnologyAnnual(y-1,PhaseInSet,f,r)*PhaseIn(y);
+CC5c_PhaseInLowerLimit(y,r,PhaseInSet,f)$(Yearval(y) > %year%).. ProductionByTechnologyAnnual(y,PhaseInSet,f,r) =g= ProductionByTechnologyAnnual(y-1,PhaseInSet,f,r)*PhaseIn(y)*((SpecifiedAnnualDemand(r,f,y)/SpecifiedAnnualDemand(r,f,y-1))$(SpecifiedAnnualDemand(r,f,y))+1$(not SpecifiedAnnualDemand(r,f,y)));
 
 equation CC5d_PhaseOutUpperLimit(YEAR_FULL,REGION_FULL,TECHNOLOGY,FUEL);
-CC5d_PhaseOutUpperLimit(y,r,PhaseOutSet,f)$(Yearval(y) > 2015).. ProductionByTechnologyAnnual(y,PhaseOutSet,f,r) =l= ProductionByTechnologyAnnual(y-1,PhaseOutSet,f,r)*PhaseOut(y);
+CC5d_PhaseOutUpperLimit(y,r,PhaseOutSet,f)$(Yearval(y) > %year%).. ProductionByTechnologyAnnual(y,PhaseOutSet,f,r) =l= ProductionByTechnologyAnnual(y-1,PhaseOutSet,f,r)*PhaseOut(y)*((SpecifiedAnnualDemand(r,f,y)/SpecifiedAnnualDemand(r,f,y-1))$(SpecifiedAnnualDemand(r,f,y))+1$(not SpecifiedAnnualDemand(r,f,y)));
 
 equation CC5f_AnnualProductionChangeLimit(YEAR_FULL,FUEL);
-CC5f_AnnualProductionChangeLimit(y,f)$(Yearval(y) > 2015 and ProductionGrowthLimit(y,f)>0).. sum((t,r)$(RETagTechnology(r,t,y)=1),ProductionByTechnologyAnnual(y,t,f,r)-ProductionByTechnologyAnnual(y-1,t,f,r)) =l= YearlyDifferenceMultiplier(y-1)*ProductionGrowthLimit(y,f)*sum((t,r),ProductionByTechnologyAnnual(y-1,t,f,r))-sum((StorageDummies,r),ProductionByTechnologyAnnual(y-1,StorageDummies,f,r));
+CC5f_AnnualProductionChangeLimit(y,f)$(Yearval(y) > %year% and ProductionGrowthLimit(y,f)>0).. sum((t,r)$(RETagTechnology(r,t,y)=1),ProductionByTechnologyAnnual(y,t,f,r)-ProductionByTechnologyAnnual(y-1,t,f,r)) =l= YearlyDifferenceMultiplier(y-1)*ProductionGrowthLimit(y,f)*sum((t,r),ProductionByTechnologyAnnual(y-1,t,f,r))-sum((StorageDummies,r),ProductionByTechnologyAnnual(y-1,StorageDummies,f,r));
 
 $ifthen %switch_ccs% == 1
 equation CC5g_CCSAddition(YEAR_FULL,REGION_FULL,FUEL);
-CC5g_CCSAddition(y,r,f)$(Yearval(y) > 2015 and not sameas(f,'DAC_Dummy')).. sum(CCS,ProductionByTechnologyAnnual(y,CCS,f,r)-ProductionByTechnologyAnnual(y-1,CCS,f,r)) =l= YearlyDifferenceMultiplier(y-1)*(ProductionGrowthLimit(y,f)+0.1)*sum((t),ProductionByTechnologyAnnual(y-1,t,f,r))
+CC5g_CCSAddition(y,r,f)$(Yearval(y) > %year% and not sameas(f,'DAC_Dummy')).. sum(CCS,ProductionByTechnologyAnnual(y,CCS,f,r)-ProductionByTechnologyAnnual(y-1,CCS,f,r)) =l= YearlyDifferenceMultiplier(y-1)*(ProductionGrowthLimit(y,'Air'))*sum((t),ProductionByTechnologyAnnual(y-1,t,f,r));
 
 equation CC5i_CCSLimit(REGION_FULL);
 CC5i_CCSLimit(r)$(sum(rr,RegionalCCSLimit(rr)) > 0)..
 sum((y,CCS),
          sum((f,m,e),
-                 TotalAnnualTechnologyActivityByMode(y,CCS,m,r)*EmissionContentPerFuel(f,e)*InputActivityRatio(r,CCS,f,m,y)
+                 TotalAnnualTechnologyActivityByMode(y,CCS,m,r)*EmissionContentPerFuel(f,e)*InputActivityRatio(r,CCS,f,m,y)*YearlyDifferenceMultiplier(y)*(((1-EmissionActivityRatio(r,CCS,e,m,y))$(EmissionActivityRatio(r,CCS,e,m,y)>0))+
+                 ((-1)*EmissionActivityRatio(r,CCS,e,m,y))$(EmissionActivityRatio(r,CCS,e,m,y)<0))
          )
 ) =l= RegionalCCSLimit(r);
 $endif
 
 equation CC5h_AnnualStorageChangeLimit(YEAR_FULL,REGION_FULL,FUEL);
-CC5h_AnnualStorageChangeLimit(y,r,f)$(Yearval(y) > 2015 and ProductionGrowthLimit(y,f)>0).. sum(StorageDummies,ProductionByTechnologyAnnual(y,StorageDummies,f,r)-ProductionByTechnologyAnnual(y-1,StorageDummies,f,r)) =l= YearlyDifferenceMultiplier(y-1)*(ProductionGrowthLimit(y,f)+StorageLimitOffset)*sum((t),ProductionByTechnologyAnnual(y-1,t,f,r))
+CC5h_AnnualStorageChangeLimit(y,r,f)$(Yearval(y) > %year% and ProductionGrowthLimit(y,f)>0).. sum(StorageDummies,ProductionByTechnologyAnnual(y,StorageDummies,f,r)-ProductionByTechnologyAnnual(y-1,StorageDummies,f,r)) =l= YearlyDifferenceMultiplier(y-1)*(ProductionGrowthLimit(y,f)+StorageLimitOffset)*sum((t),ProductionByTechnologyAnnual(y-1,t,f,r))
 
 $endif
 
@@ -397,18 +415,23 @@ $endif
 * ##############* Salvage Value #############
 *
 equation SV1_SalvageValueAtEndOfPeriod1(YEAR_FULL,TECHNOLOGY,REGION_FULL);
-SV1_SalvageValueAtEndOfPeriod1(y,t,r)$(DepreciationMethod(r)=1 and ((YearVal(y) + OperationalLife(r,t)-1 > smax(yy, YearVal(yy))) and (DiscountRate(r) > 0)))..
-SalvageValue(y,t,r) =e= CapitalCost(r,t,y)*NewCapacity(y,t,r)*(1-(((1+DiscountRate(r))**(smax(yy, YearVal(yy)) - YearVal(y)+1) -1)
-/((1+DiscountRate(r))**OperationalLife(r,t)-1)));
+SV1_SalvageValueAtEndOfPeriod1(y,t,r)$(DepreciationMethod(r)=1 and ((YearVal(y) + OperationalLife(r,t)-1 > smax(yy, YearVal(yy))) and (TechnologyDiscountRate(r,t) > 0)))..
+SalvageValue(y,t,r) =e= CapitalCost(r,t,y)*NewCapacity(y,t,r)*(1-(((1+TechnologyDiscountRate(r,t))**(smax(yy, YearVal(yy)) - YearVal(y)+1) -1)
+/((1+TechnologyDiscountRate(r,t))**OperationalLife(r,t)-1)));
 equation SV2_SalvageValueAtEndOfPeriod2(YEAR_FULL,TECHNOLOGY,REGION_FULL);
-SV2_SalvageValueAtEndOfPeriod2(y,t,r)$((((YearVal(y) + OperationalLife(r,t)-1 > smax(yy, YearVal(yy))) and (DiscountRate(r) = 0)) or (DepreciationMethod(r)=2 and (YearVal(y) + OperationalLife(r,t)-1 > smax(yy, YearVal(yy))))))..
+SV2_SalvageValueAtEndOfPeriod2(y,t,r)$((((YearVal(y) + OperationalLife(r,t)-1 > smax(yy, YearVal(yy))) and (TechnologyDiscountRate(r,t) = 0)) or (DepreciationMethod(r)=2 and (YearVal(y) + OperationalLife(r,t)-1 > smax(yy, YearVal(yy))))))..
 SalvageValue(y,t,r) =e= CapitalCost(r,t,y)*NewCapacity(y,t,r)*(1-(smax(yy, YearVal(yy))- YearVal(y)+1)/OperationalLife(r,t));
 equation SV3_SalvageValueAtEndOfPeriod3(YEAR_FULL,TECHNOLOGY,REGION_FULL);
 SV3_SalvageValueAtEndOfPeriod3(y,t,r)$(YearVal(y) + OperationalLife(r,t)-1 <= smax(yy, YearVal(yy)))..
 SalvageValue(y,t,r) =e= 0;
+equation SV1b_SalvageValueAtEndOfPeriod1(YEAR_FULL,REGION_FULL);
+SV1b_SalvageValueAtEndOfPeriod1(y,r)$(DepreciationMethod(r)=1 and ((YearVal(y) + 40 > smax(yy, YearVal(yy)))))..
+DiscountedSalvageValueTransmission(y,r) =e= (sum((f,rr),TradeCapacityGrowthCosts(f,r,rr)*TradeRoute(y,f,r,rr)*NewTradeCapacity(y,f,r,rr)*(1-(((1+GeneralDiscountRate(r))**(smax(yy, YearVal(yy)) - YearVal(y)+1) -1)
+/((1+GeneralDiscountRate(r))**40)))))/((1+GeneralDiscountRate(r))**(1+smax(yy, YearVal(yy)) - smin(yy, YearVal(yy))));
+
 equation SV4_SalvageValueDiscToStartYr(YEAR_FULL,TECHNOLOGY,REGION_FULL);
 SV4_SalvageValueDiscToStartYr(y,t,r)..
-DiscountedSalvageValue(y,t,r) =e= SalvageValue(y,t,r)/((1+DiscountRate(r))**(1+smax(yy, YearVal(yy)) - smin(yy, YearVal(yy))));
+DiscountedSalvageValue(y,t,r) =e= SalvageValue(y,t,r)/((1+TechnologyDiscountRate(r,t))**(1+smax(yy, YearVal(yy)) - smin(yy, YearVal(yy))));
 
 *
 * ############### Operating Costs #############
@@ -418,7 +441,7 @@ OC1_OperatingCostsVariable(y,t,r)$(sum(m,VariableCost(r,t,m,y) > 0) and CanBuild
 AnnualVariableOperatingCost.fx(y,t,r)$(CanBuildTechnology(y,t,r) = 0) = 0;
 
 equation OC2_OperatingCostsFixedAnnual(YEAR_FULL,TECHNOLOGY,REGION_FULL);
-OC2_OperatingCostsFixedAnnual(y,t,r)$(FixedCost(r,t,y) > 0 and CanBuildTechnology(y,t,r) > 0).. sum(yy$((YearVal(y)-YearVal(yy) < OperationalLife(r,t)) AND (YearVal(y)-YearVal(yy) >= 0)), NewCapacity(yy,t,r)*FixedCost(r,t,yy)) =e= AnnualFixedOperatingCost(y,t,r);
+OC2_OperatingCostsFixedAnnual(y,t,r)$(FixedCost(r,t,y) > 0 and CanBuildTechnology(y,t,r) > 0).. sum(yy$((YearVal(y)-YearVal(yy) < OperationalLife(r,t)) AND (YearVal(y)-YearVal(yy) >= 0)), NewCapacity(yy,t,r)*FixedCost(r,t,yy))+ResidualCapacity(r,t,y)*FixedCost(r,t,y) =e= AnnualFixedOperatingCost(y,t,r);
 AnnualFixedOperatingCost.fx(y,t,r)$(CanBuildTechnology(y,t,r) = 0) = 0;
 
 equation OC3_OperatingCostsTotalAnnual(YEAR_FULL,TECHNOLOGY,REGION_FULL);
@@ -426,7 +449,7 @@ OC3_OperatingCostsTotalAnnual(y,t,r)$(AnnualVariableOperatingCost.up(y,t,r) > 0 
 OperatingCost.fx(y,t,r)$(AnnualVariableOperatingCost.up(y,t,r) = 0 and AnnualFixedOperatingCost.up(y,t,r)  = 0) = 0;
 
 equation OC4_DiscountedOperatingCostsTotalAnnual(YEAR_FULL,TECHNOLOGY,REGION_FULL);
-OC4_DiscountedOperatingCostsTotalAnnual(y,t,r)$(OperatingCost.up(y,t,r) > 0).. OperatingCost(y,t,r)/((1+DiscountRate(r))**(YearVal(y)-smin(yy, YearVal(yy))+0.5)) =e= DiscountedOperatingCost(y,t,r);
+OC4_DiscountedOperatingCostsTotalAnnual(y,t,r)$(OperatingCost.up(y,t,r) > 0).. OperatingCost(y,t,r)/((1+TechnologyDiscountRate(r,t))**(YearVal(y)-smin(yy, YearVal(yy))+0.5)) =e= DiscountedOperatingCost(y,t,r);
 DiscountedOperatingCost.fx(y,t,r)$(OperatingCost.up(y,t,r) = 0) = 0;
 
 *
@@ -496,9 +519,9 @@ TAC3_TotalModelHorizenTechnologyActivityLowerLimit(y,t,r)$(TotalTechnologyModelP
 $ifthen %switch_dispatch% == 0
 
 equation RM1_ReserveMargin_TechologiesIncluded_In_Activity_Units(YEAR_FULL,TIMESLICE_FULL,REGION_FULL);
-RM1_ReserveMargin_TechologiesIncluded_In_Activity_Units(y,l,r).. sum ((t,f), (ProductionByTechnology(y,l,t,f,r) *ReserveMarginTagTechnology(r,t,y) * ReserveMarginTagFuel(r,f,y))) =e= TotalActivityInReserveMargin(r,y,l);
+RM1_ReserveMargin_TechologiesIncluded_In_Activity_Units(y,l,r).. sum ((t,f), (sum(m$(OutputActivityRatio(r,t,f,m,y) <> 0), RateOfActivity(y,l,t,m,r)*OutputActivityRatio(r,t,f,m,y)) * YearSplit(l,y) *ReserveMarginTagTechnology(r,t,y) * ReserveMarginTagFuel(r,f,y))) =e= TotalActivityInReserveMargin(r,y,l);
 equation RM2_ReserveMargin_FuelsIncluded(YEAR_FULL,TIMESLICE_FULL,REGION_FULL);
-RM2_ReserveMargin_FuelsIncluded(y,l,r).. sum (f, (RateOfProduction(y,l,f,r) * YearSplit(l,y) * ReserveMarginTagFuel(r,f,y))) =e= DemandNeedingReserveMargin(y,l,r);
+RM2_ReserveMargin_FuelsIncluded(y,l,r).. sum (f, (sum((t,m)$(OutputActivityRatio(r,t,f,m,y) <> 0), RateOfActivity(y,l,t,m,r)*OutputActivityRatio(r,t,f,m,y)) * YearSplit(l,y) * ReserveMarginTagFuel(r,f,y))) =e= DemandNeedingReserveMargin(y,l,r);
 equation RM3_ReserveMargin_Constraint(YEAR_FULL,TIMESLICE_FULL,REGION_FULL);
 RM3_ReserveMargin_Constraint(y,l,r)$(ReserveMargin(r,y) > 0).. DemandNeedingReserveMargin(y,l,r) * ReserveMargin(r,y) =l= TotalActivityInReserveMargin(r,y,l);
 
@@ -507,21 +530,21 @@ $endif
 * ############### RE Production Target #############* NTS: Should change demand for production
 *
 equation RE1_FuelProductionByTechnologyAnnual(YEAR_FULL,TECHNOLOGY,FUEL,REGION_FULL);
-RE1_FuelProductionByTechnologyAnnual(y,t,f,r)$(sum(m, OutputActivityRatio(r,t,f,m,y)) > 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0 and TotalCapacityAnnual.up(y,t,r) > 0).. sum(l, ProductionByTechnology(y,l,t,f,r)) =e= ProductionByTechnologyAnnual(y,t,f,r);
+RE1_FuelProductionByTechnologyAnnual(y,t,f,r)$(sum(m, OutputActivityRatio(r,t,f,m,y)) > 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0 and TotalCapacityAnnual.up(y,t,r) > 0).. sum(l, sum(m$(OutputActivityRatio(r,t,f,m,y) <> 0), RateOfActivity(y,l,t,m,r)*OutputActivityRatio(r,t,f,m,y)) * YearSplit(l,y)) =e= ProductionByTechnologyAnnual(y,t,f,r);
 ProductionByTechnologyAnnual.fx(y,t,f,r)$(sum(m, OutputActivityRatio(r,t,f,m,y)) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0 or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0 or TotalCapacityAnnual.up(y,t,r) = 0) = 0;
 
 equation RE2_TechIncluded(YEAR_FULL,REGION_FULL,FUEL);
 RE2_TechIncluded(y,r,f).. sum(RES,ProductionByTechnologyAnnual(y,RES,f,r)) =e= TotalREProductionAnnual(y,r,f);
 
 equation RE4_EnergyConstraint(YEAR_FULL,REGION_FULL,FUEL);
-RE4_EnergyConstraint(y,r,f).. REMinProductionTarget(r,f,y)*ProductionAnnual(y,f,r)*RETagFuel(r,f,y) =l= TotalREProductionAnnual(y,r,f);
+RE4_EnergyConstraint(y,r,f).. REMinProductionTarget(r,f,y)*sum((l,t,m)$(OutputActivityRatio(r,t,f,m,y) <> 0), RateOfActivity(y,l,t,m,r)*OutputActivityRatio(r,t,f,m,y)*YearSplit(l,y))*RETagFuel(r,f,y) =l= TotalREProductionAnnual(y,r,f);
 
 equation RE5_FuelUseByTechnologyAnnual(YEAR_FULL,TECHNOLOGY,FUEL,REGION_FULL);
-RE5_FuelUseByTechnologyAnnual(y,t,f,r)$(sum(m, InputActivityRatio(r,t,f,m,y)) > 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0 and TotalCapacityAnnual.up(y,t,r) > 0).. sum(l, (RateOfUseByTechnology(y,l,t,f,r)*YearSplit(l,y))) =e= UseByTechnologyAnnual(y,t,f,r);
+RE5_FuelUseByTechnologyAnnual(y,t,f,r)$(sum(m, InputActivityRatio(r,t,f,m,y)) > 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0 and TotalCapacityAnnual.up(y,t,r) > 0).. sum(l, (sum(m$(InputActivityRatio(r,t,f,m,y) <> 0), RateOfActivity(y,l,t,m,r)*InputActivityRatio(r,t,f,m,y))*YearSplit(l,y))) =e= UseByTechnologyAnnual(y,t,f,r);
 UseByTechnologyAnnual.fx(y,t,f,r)$(sum(m, InputActivityRatio(r,t,f,m,y)) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0 or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0 or TotalCapacityAnnual.up(y,t,r) = 0) = 0;
 
 equation RE6_RETargetPath(YEAR_FULL,REGION_FULL,FUEL);
-RE6_RETargetPath(y,r,f)$(YearVal(y)>2020).. TotalREProductionAnnual(y,r,f) =g= TotalREProductionAnnual(y-1,r,f);
+RE6_RETargetPath(y,r,f)$(YearVal(y)>%year% and SpecifiedAnnualDemand(r,f,y)).. TotalREProductionAnnual(y,r,f) =g= TotalREProductionAnnual(y-1,r,f)*((SpecifiedAnnualDemand(r,f,y)/SpecifiedAnnualDemand(r,f,y-1)));
 
 *
 * ################ Emissions Accounting ##############
@@ -539,7 +562,7 @@ E3_EmissionsPenaltyByTechAndEmission(y,t,e,r).. (AnnualTechnologyEmission(y,t,e,
 equation E4_EmissionsPenaltyByTechnology(YEAR_FULL,TECHNOLOGY,REGION_FULL);
 E4_EmissionsPenaltyByTechnology(y,t,r).. sum(e, AnnualTechnologyEmissionPenaltyByEmission(y,t,e,r)) =e= AnnualTechnologyEmissionsPenalty(y,t,r);
 equation E5_DiscountedEmissionsPenaltyByTechnology(YEAR_FULL,TECHNOLOGY,REGION_FULL);
-E5_DiscountedEmissionsPenaltyByTechnology(y,t,r).. AnnualTechnologyEmissionsPenalty(y,t,r)/((1+DiscountRate(r))**(YearVal(y)-smin(yy, YearVal(yy))+0.5)) =e= DiscountedTechnologyEmissionsPenalty(y,t,r);
+E5_DiscountedEmissionsPenaltyByTechnology(y,t,r).. AnnualTechnologyEmissionsPenalty(y,t,r)/((1+SocialDiscountRate(r))**(YearVal(y)-smin(yy, YearVal(yy))+0.5)) =e= DiscountedTechnologyEmissionsPenalty(y,t,r);
 equation E6_EmissionsAccounting1(YEAR_FULL,EMISSION,REGION_FULL);
 E6_EmissionsAccounting1(y,e,r).. sum(t, AnnualTechnologyEmission(y,t,e,r)) =e= AnnualEmissions(y,e,r);
 
@@ -589,25 +612,29 @@ ES2_AnnualSectorEmissionsLimit(y,e,se).. sum(r, AnnualSectoralEmissions(y,e,se,r
 
 $ifthen %switch_short_term_storage% == 1
 
-equation S1_StorageLevelYearStart(REGION_FULL, STORAGE, YEAR_FULL);
-S1_StorageLevelYearStart(r,s,y)$(ord(y) > 1)..  StorageLevelYearStart(s,y-1,r) +
-sum(l, (sum((t,m)$(TechnologyToStorage(y,m,t,s)>0), RateOfActivity(y,l,t,m,r) * TechnologyToStorage(y,m,t,s))
-      - sum((t,m)$(TechnologyFromStorage(y,m,t,s)>0), RateOfActivity(y,l,t,m,r) * TechnologyFromStorage(y,m,t,s))) * YearSplit(l,y))
-=e= StorageLevelYearStart(s,y,r);
-StorageLevelYearStart.fx(s,y,r)$(ord(y) = 1) = StorageLevelStart(r,s);
-StorageLevelYearStart.fx(s,y,r)$(ord(y) > 1) = 0;
+*equation S1_StorageLevelYearStart(REGION_FULL, STORAGE, YEAR_FULL);
+*S1_StorageLevelYearStart(r,s,y)$(ord(y) > 1)..  StorageLevelYearStart(s,y-1,r) +
+*sum(l, (sum((t,m)$(TechnologyToStorage(y,m,t,s)>0), RateOfActivity(y,l,t,m,r) * TechnologyToStorage(y,m,t,s))
+*      - sum((t,m)$(TechnologyFromStorage(y,m,t,s)>0), RateOfActivity(y,l,t,m,r) / TechnologyFromStorage(y,m,t,s))) * YearSplit(l,y))
+*=e= StorageLevelYearStart(s,y,r);
+*StorageLevelYearStart.fx(s,y,r)$(ord(y) = 1) = StorageLevelStart(r,s);
+*StorageLevelYearStart.fx(s,y,r)$(ord(y) > 1) = 0;
+
+equation S1a_StorageLevelYearStart(STORAGE, REGION_FULL, YEAR_FULL);
+S1a_StorageLevelYearStart(s,r,y).. StorageLevelYearStart(s,y,r) =e=  0.5 *
+(sum((yy,t)$(OperationalLifeStorage(r,s,yy) >= Yearval(y)-Yearval(yy) and Yearval(y)-Yearval(yy) >= 0 and TechnologyToStorage(y,'1',t,s)), NewCapacity(yy,t,r)*StorageMaxChargeRate(r,s))) + sum(t$TechnologyToStorage(y,'1',t,s),ResidualCapacity(r,t,y)*StorageMaxChargeRate(r,s));
 
 equation S2_StorageLevelTSStart(REGION_FULL, STORAGE, YEAR_FULL, TIMESLICE_FULL);
 S2_StorageLevelTSStart(r,s,y, l)..  (StorageLevelTSStart(s,y,l-1,r) +
       (sum((t,m)$(TechnologyToStorage(y,m,t,s)>0), RateOfActivity(y,l-1,t,m,r) * TechnologyToStorage(y,m,t,s))
-     - sum((t,m)$(TechnologyFromStorage(y,m,t,s)>0), RateOfActivity(y,l-1,t,m,r) * TechnologyFromStorage(y,m,t,s)) * YearSplit(l-1,y)))$(ord(l) > 1)
+     - sum((t,m)$(TechnologyFromStorage(y,m,t,s)>0), RateOfActivity(y,l-1,t,m,r) / TechnologyFromStorage(y,m,t,s))) * YearSplit(l-1,y))$(ord(l) > 1)
      + (StorageLevelYearStart(s,y,r))$(ord(l) = 1)
 =e= StorageLevelTSStart(s,y,l,r);
 
-equation S3_StorageRefilling(REGION_FULL, STORAGE);
-S3_StorageRefilling(r,s)..
-sum((y,l), (sum((t,m)$(TechnologyToStorage(y,m,t,s)>0), RateOfActivity(y,l,t,m,r) * TechnologyToStorage(y,m,t,s))
-          - sum((t,m)$(TechnologyFromStorage(y,m,t,s)>0), RateOfActivity(y,l,t,m,r) * TechnologyFromStorage(y,m,t,s))) * YearSplit(l,y)) =e= 0;
+equation S3_StorageRefilling(REGION_FULL, STORAGE, YEAR_FULL);
+S3_StorageRefilling(r,s,y)..
+sum((l), (sum((t,m)$(TechnologyToStorage(y,m,t,s)>0), RateOfActivity(y,l,t,m,r) * TechnologyToStorage(y,m,t,s))
+          - sum((t,m)$(TechnologyFromStorage(y,m,t,s)>0), RateOfActivity(y,l,t,m,r) / TechnologyFromStorage(y,m,t,s)))) =e= 0;
 
 equation SC1_LowerLimit(STORAGE,YEAR_FULL,TIMESLICE_FULL,REGION_FULL);
 SC1_LowerLimit(s,y,l,r)$(MinStorageCharge(r,s,y) > 0)..
@@ -642,15 +669,15 @@ RateOfActivity(y,l,t,m,r)/TechnologyFromStorage(y,m,t,s)*YearSplit(l,y) =l= Stor
 equation SI4_UndiscountedCapitalInvestmentStorage(STORAGE,YEAR_FULL,REGION_FULL);
 SI4_UndiscountedCapitalInvestmentStorage(s,y,r).. CapitalCostStorage(r,s,y) * NewStorageCapacity(s,y,r) =e= CapitalInvestmentStorage(s,y,r);
 equation SI5_DiscountingCapitalInvestmentStorage(STORAGE,YEAR_FULL,REGION_FULL);
-SI5_DiscountingCapitalInvestmentStorage(s,y,r)..  CapitalInvestmentStorage(s,y,r)/((1+DiscountRate(r))**(YearVal(y)-smin(yy, YearVal(yy))+0.5)) =e= DiscountedCapitalInvestmentStorage(s,y,r);
+SI5_DiscountingCapitalInvestmentStorage(s,y,r)..  CapitalInvestmentStorage(s,y,r)/((1+GeneralDiscountRate(r))**(YearVal(y)-smin(yy, YearVal(yy))+0.5)) =e= DiscountedCapitalInvestmentStorage(s,y,r);
 equation SI6_SalvageValueStorageAtEndOfPeriod1(STORAGE,YEAR_FULL,REGION_FULL);
 SI6_SalvageValueStorageAtEndOfPeriod1(s,y,r)$((yearval(y)+OperationalLifeStorage(r,s,y)-1) le sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full)) )..    0 =e= SalvageValueStorage(s,y,r);
 equation SI7_SalvageValueStorageAtEndOfPeriod2(STORAGE,YEAR_FULL,REGION_FULL);
-SI7_SalvageValueStorageAtEndOfPeriod2(s,y,r)$((DepreciationMethod(r)=1 and (yearval(y)+OperationalLifeStorage(r,s,y)-1) > sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full)) and DiscountRate(r)=0) or (DepreciationMethod(r)=2 and (yearval(y)+OperationalLifeStorage(r,s,y)-1) > sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full)) and DiscountRate(r)=0)).. CapitalInvestmentStorage(s,y,r)*(1- sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full))  - yearval(y)+1)/OperationalLifeStorage(r,s,y) =e= SalvageValueStorage(s,y,r);
+SI7_SalvageValueStorageAtEndOfPeriod2(s,y,r)$((DepreciationMethod(r)=1 and (yearval(y)+OperationalLifeStorage(r,s,y)-1) > sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full)) and GeneralDiscountRate(r)=0) or (DepreciationMethod(r)=2 and (yearval(y)+OperationalLifeStorage(r,s,y)-1) > sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full)) and GeneralDiscountRate(r)=0)).. CapitalInvestmentStorage(s,y,r)*(1- sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full))  - yearval(y)+1)/OperationalLifeStorage(r,s,y) =e= SalvageValueStorage(s,y,r);
 equation SI8_SalvageValueStorageAtEndOfPeriod3(STORAGE,YEAR_FULL,REGION_FULL);
-SI8_SalvageValueStorageAtEndOfPeriod3(s,y,r)$(DepreciationMethod(r)=1 and ((yearval(y)+OperationalLifeStorage(r,s,y)-1) > sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full)) and DiscountRate(r)>0)).. CapitalInvestmentStorage(s,y,r)*(1-(((1+DiscountRate(r))**(sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full)) - yearval(y)+1)-1)/((1+DiscountRate(r))**OperationalLifeStorage(r,s,y)-1))) =e= SalvageValueStorage(s,y,r);
+SI8_SalvageValueStorageAtEndOfPeriod3(s,y,r)$(DepreciationMethod(r)=1 and ((yearval(y)+OperationalLifeStorage(r,s,y)-1) > sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full)) and GeneralDiscountRate(r)>0)).. CapitalInvestmentStorage(s,y,r)*(1-(((1+GeneralDiscountRate(r))**(sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full)) - yearval(y)+1)-1)/((1+GeneralDiscountRate(r))**OperationalLifeStorage(r,s,y)-1))) =e= SalvageValueStorage(s,y,r);
 equation SI9_SalvageValueStorageDiscountedToStartYear(STORAGE,YEAR_FULL,REGION_FULL);
-SI9_SalvageValueStorageDiscountedToStartYear(s,y,r).. SalvageValueStorage(s,y,r)/((1+DiscountRate(r))**(1+smax(yy, YearVal(yy)) - smin(yy, YearVal(yy)))) =e= DiscountedSalvageValueStorage(s,y,r);
+SI9_SalvageValueStorageDiscountedToStartYear(s,y,r).. SalvageValueStorage(s,y,r)/((1+GeneralDiscountRate(r))**(1+smax(yy, YearVal(yy)) - smin(yy, YearVal(yy)))) =e= DiscountedSalvageValueStorage(s,y,r);
 equation SI10_TotalDiscountedCostByStorage(STORAGE,YEAR_FULL,REGION_FULL);
 SI10_TotalDiscountedCostByStorage(s,y,r).. DiscountedCapitalInvestmentStorage(s,y,r)-DiscountedSalvageValueStorage(s,y,r) =e= TotalDiscountedStorageCost(s,y,r);
 
@@ -694,15 +721,15 @@ SI3_TotalNewStorage(s,y,r)..  sum(yy$(yearval(y)-yearval(yy) < OperationalLifeSt
 equation SI4_UndiscountedCapitalInvestmentStorage(STORAGE,YEAR_FULL,REGION_FULL);
 SI4_UndiscountedCapitalInvestmentStorage(s,y,r).. CapitalCostStorage(r,s,y) * NewStorageCapacity(s,y,r) =e= CapitalInvestmentStorage(s,y,r);
 equation SI5_DiscountingCapitalInvestmentStorage(STORAGE,YEAR_FULL,REGION_FULL);
-SI5_DiscountingCapitalInvestmentStorage(s,y,r)..  CapitalInvestmentStorage(s,y,r)/((1+DiscountRate(r))**(YearVal(y)-smin(yy, YearVal(yy))+0.5)) =e= DiscountedCapitalInvestmentStorage(s,y,r);
+SI5_DiscountingCapitalInvestmentStorage(s,y,r)..  CapitalInvestmentStorage(s,y,r)/((1+GeneralDiscountRate(r))**(YearVal(y)-smin(yy, YearVal(yy))+0.5)) =e= DiscountedCapitalInvestmentStorage(s,y,r);
 equation SI6_SalvageValueStorageAtEndOfPeriod1(STORAGE,YEAR_FULL,REGION_FULL);
 SI6_SalvageValueStorageAtEndOfPeriod1(s,y,r)$((yearval(y)+OperationalLifeStorage(r,s,y)-1) le sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full)) )..    0 =e= SalvageValueStorage(s,y,r);
 equation SI7_SalvageValueStorageAtEndOfPeriod2(STORAGE,YEAR_FULL,REGION_FULL);
-SI7_SalvageValueStorageAtEndOfPeriod2(s,y,r)$((DepreciationMethod(r)=1 and (yearval(y)+OperationalLifeStorage(r,s,y)-1) > sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full)) and DiscountRate(r)=0) or (DepreciationMethod(r)=2 and (yearval(y)+OperationalLifeStorage(r,s,y)-1) > sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full)) and DiscountRate(r)=0)).. CapitalInvestmentStorage(s,y,r)*(1- sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full))  - yearval(y)+1)/OperationalLifeStorage(r,s,y) =e= SalvageValueStorage(s,y,r);
+SI7_SalvageValueStorageAtEndOfPeriod2(s,y,r)$((DepreciationMethod(r)=1 and (yearval(y)+OperationalLifeStorage(r,s,y)-1) > sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full)) and GeneralDiscountRate(r)=0) or (DepreciationMethod(r)=2 and (yearval(y)+OperationalLifeStorage(r,s,y)-1) > sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full)) and GeneralDiscountRate(r)=0)).. CapitalInvestmentStorage(s,y,r)*(1- sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full))  - yearval(y)+1)/OperationalLifeStorage(r,s,y) =e= SalvageValueStorage(s,y,r);
 equation SI8_SalvageValueStorageAtEndOfPeriod3(STORAGE,YEAR_FULL,REGION_FULL);
-SI8_SalvageValueStorageAtEndOfPeriod3(s,y,r)$(DepreciationMethod(r)=1 and ((yearval(y)+OperationalLifeStorage(r,s,y)-1) > sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full)) and DiscountRate(r)>0)).. CapitalInvestmentStorage(s,y,r)*(1-(((1+DiscountRate(r))**(sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full)) - yearval(y)+1)-1)/((1+DiscountRate(r))**OperationalLifeStorage(r,s,y)-1))) =e= SalvageValueStorage(s,y,r);
+SI8_SalvageValueStorageAtEndOfPeriod3(s,y,r)$(DepreciationMethod(r)=1 and ((yearval(y)+OperationalLifeStorage(r,s,y)-1) > sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full)) and GeneralDiscountRate(r)>0)).. CapitalInvestmentStorage(s,y,r)*(1-(((1+GeneralDiscountRate(r))**(sum(yy_full$(ord(yy_full)=card(yy_full)),yearval(yy_full)) - yearval(y)+1)-1)/((1+GeneralDiscountRate(r))**OperationalLifeStorage(r,s,y)-1))) =e= SalvageValueStorage(s,y,r);
 equation SI9_SalvageValueStorageDiscountedToStartYear(STORAGE,YEAR_FULL,REGION_FULL);
-SI9_SalvageValueStorageDiscountedToStartYear(s,y,r).. SalvageValueStorage(s,y,r)/((1+DiscountRate(r))**(1+smax(yy, YearVal(yy)) - smin(yy, YearVal(yy)))) =e= DiscountedSalvageValueStorage(s,y,r);
+SI9_SalvageValueStorageDiscountedToStartYear(s,y,r).. SalvageValueStorage(s,y,r)/((1+GeneralDiscountRate(r))**(1+smax(yy, YearVal(yy)) - smin(yy, YearVal(yy)))) =e= DiscountedSalvageValueStorage(s,y,r);
 equation SI10_TotalDiscountedCostByStorage(STORAGE,YEAR_FULL,REGION_FULL);
 SI10_TotalDiscountedCostByStorage(s,y,r).. DiscountedCapitalInvestmentStorage(s,y,r)-DiscountedSalvageValueStorage(s,y,r) =e= TotalDiscountedStorageCost(s,y,r);
 
@@ -741,7 +768,7 @@ equation S15_StorageLevelDayTypeFinish(STORAGE,YEAR_FULL,SEASON,DAYTYPE,REGION_F
 S15_StorageLevelDayTypeFinish(s,y,ls,ld,r)$(not ord(ld)=card(ld) and not ord(ls)=card(ls)).. StorageLevelDayTypeFinish(s,y,ls,ld+1,r) - sum(lh,  NetChargeWithinDay(s,y,ls,ld+1,lh,r)  * DaysInDayType(y,ls,ld+1) ) =e= StorageLevelDayTypeFinish(s,y,ls,ld,r);
 
 $endif
-
+*$ontext
 *
 * ######### Transportation Equations #############
 *
@@ -749,13 +776,13 @@ equation T1a_SpecifiedAnnualDemandByModalSplit(MODALTYPE,TIMESLICE_FULL,REGION_F
 T1a_SpecifiedAnnualDemandByModalSplit(mt,l,r,TransportFuels,y)$(SpecifiedAnnualDemand(r,TransportFuels,y) <> 0)..  SpecifiedAnnualDemand(r,TransportFuels,y)*ModalSplitByFuelAndModalType(r,TransportFuels,y,mt)*SpecifiedDemandProfile(r,TransportFuels,l,y) =e= DemandSplitByModalType(mt,l,r,TransportFuels,y);
 
 equation T2_ProductionOfTechnologyByModalSplit(MODALTYPE,TIMESLICE_FULL,REGION_FULL,FUEL,YEAR_FULL);
-T2_ProductionOfTechnologyByModalSplit(mt,l,r,TransportFuels,y)$(sum((t,m),TagTechnologyToModalType(t,m,mt)) <> 0)..  sum((t,m)$(OutputActivityRatio(r,t,TransportFuels,m,y) <> 0),TagTechnologyToModalType(t,m,mt)*RateOfProductionByTechnologyByMode(y,l,t,m,TransportFuels,r)*YearSplit(l,y)) =e= ProductionSplitByModalType(mt,l,r,TransportFuels,y);
+T2_ProductionOfTechnologyByModalSplit(mt,l,r,TransportFuels,y)$(sum((t,m),TagTechnologyToModalType(t,m,mt)) <> 0)..  sum((t,m)$(OutputActivityRatio(r,t,TransportFuels,m,y) <> 0),TagTechnologyToModalType(t,m,mt)*RateOfActivity(y,l,t,m,r)*OutputActivityRatio(r,t,TransportFuels,m,y)*YearSplit(l,y)) =e= ProductionSplitByModalType(mt,l,r,TransportFuels,y);
 
 equation T3_ModalSplitBalance(MODALTYPE,TIMESLICE_FULL,REGION_FULL,FUEL,YEAR_FULL);
 T3_ModalSplitBalance(mt,l,r,TransportFuels,y)$(sum((t,m),TagTechnologyToModalType(t,m,mt)) <> 0).. ProductionSplitByModalType(mt,l,r,TransportFuels,y) =g= DemandSplitByModalType(mt,l,r,TransportFuels,y);
 
-equation T4_StableModalGroups(MODALTYPE,REGION_FULL,FUEL,YEAR_FULL);
-T4_StableModalGroups(ModalGroups,r,TransportFuels,y)$(yearval(y) > 2015 and sum((t,m),TagTechnologyToModalType(t,m,ModalGroups)) <> 0).. sum(l,ProductionSplitByModalType(ModalGroups,l,r,TransportFuels,y)*YearSplit(l,y)) =g= sum(l,ProductionSplitByModalType(ModalGroups,l,r,TransportFuels,y-1)*YearSplit(l,y))*0.75;
+*equation T4_StableModalGroups(MODALTYPE,REGION_FULL,FUEL,YEAR_FULL);
+*T4_StableModalGroups(ModalGroups,r,TransportFuels,y)$(yearval(y) > %year% and sum((t,m),TagTechnologyToModalType(t,m,ModalGroups)) <> 0).. sum(l,ProductionSplitByModalType(ModalGroups,l,r,TransportFuels,y)*YearSplit(l,y)) =g= sum(l,ProductionSplitByModalType(ModalGroups,l,r,TransportFuels,y-1)*YearSplit(l,y))*0.75;
 
 ProductionSplitByModalType.fx('MT_FRT_SHIP_RE',l,r,'Mobility_Passenger',y) = 0;
 ProductionSplitByModalType.fx('MT_FRT_ROAD_RE',l,r,'Mobility_Passenger',y) = 0;
@@ -770,14 +797,14 @@ ProductionSplitByModalType.fx('MT_PSNG_RAIL_RE',l,r,'Mobility_Freight',y) = 0;
 ProductionSplitByModalType.fx('MT_PSNG_AIR_CONV',l,r,'Mobility_Freight',y) = 0;
 ProductionSplitByModalType.fx('MT_PSNG_ROAD_CONV',l,r,'Mobility_Freight',y) = 0;
 ProductionSplitByModalType.fx('MT_PSNG_RAIL_CONV',l,r,'Mobility_Freight',y) = 0;
-
+*$offtext
 
 $ifthen %switch_ramping% == 1
 *
 * ##############* Ramping #############
 *
 equation R1_ProductionChange(YEAR_FULL,TIMESLICE_FULL,FUEL,TECHNOLOGY,REGION_FULL);
-R1_ProductionChange(y,l,f,t,r)$(ord(l) > 1 and TagDispatchableTechnology(t)=1 and (RampingUpFactor(r,t,y) <> 0 or RampingDownFactor(r,t,y) <> 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0)).. ((RateOfProductionByTechnology(y,l,t,f,r)*YearSplit(l,y)) - (RateOfProductionByTechnology(y,l-1,t,f,r)*YearSplit(l-1,y))) =e= ProductionUpChangeInTimeslice(y,l,f,t,r) - ProductionDownChangeInTimeslice(y,l,f,t,r);
+R1_ProductionChange(y,l,f,t,r)$(ord(l) > 1 and TagDispatchableTechnology(t)=1 and (RampingUpFactor(r,t,y) <> 0 or RampingDownFactor(r,t,y) <> 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0)).. ((sum(m$(OutputActivityRatio(r,t,f,m,y) <> 0), RateOfActivity(y,l,t,m,r)*OutputActivityRatio(r,t,f,m,y))*YearSplit(l,y)) - (RateOfProductionByTechnology(y,l-1,t,f,r)*YearSplit(l-1,y))) =e= ProductionUpChangeInTimeslice(y,l,f,t,r) - ProductionDownChangeInTimeslice(y,l,f,t,r);
 equation R2_RampingUpLimit(YEAR_FULL,TIMESLICE_FULL,FUEL,TECHNOLOGY,REGION_FULL);
 R2_RampingUpLimit(y,l,f,t,r)$(ord(l) > 1 and TagDispatchableTechnology(t)=1 and RampingUpFactor(r,t,y) <> 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0).. ProductionUpChangeInTimeslice(y,l,f,t,r) =l= TotalCapacityAnnual(y,t,r)*AvailabilityFactor(r,t,y)*CapacityToActivityUnit(r,t)*RampingUpFactor(r,t,y)*YearSplit(l,y);
 equation R3_RampingDownLimit(YEAR_FULL,TIMESLICE_FULL,FUEL,TECHNOLOGY,REGION_FULL);
@@ -789,7 +816,7 @@ R3_RampingDownLimit(y,l,f,t,r)$(ord(l) > 1 and TagDispatchableTechnology(t)=1 an
 equation RC1_AnnualProductionChangeCosts(YEAR_FULL,FUEL,TECHNOLOGY,REGION_FULL);
 RC1_AnnualProductionChangeCosts(y,f,t,r)$(TagDispatchableTechnology(t)=1 and ProductionChangeCost(r,t,y) <> 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0).. sum(l,(ProductionUpChangeInTimeslice(y,l,f,t,r) + ProductionDownChangeInTimeslice(y,l,f,t,r))*ProductionChangeCost(r,t,y)) =e= AnnualProductionChangeCost(y,t,r);
 equation RC2_DiscountedAnnualProductionChangeCost(YEAR_FULL,FUEL,TECHNOLOGY,REGION_FULL);
-RC2_DiscountedAnnualProductionChangeCost(y,f,t,r)$(TagDispatchableTechnology(t)=1 and ProductionChangeCost(r,t,y) <> 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0).. AnnualProductionChangeCost(y,t,r)/((1+DiscountRate(r))**(YearVal(y)-smin(yy, YearVal(yy))+0.5)) =e= DiscountedAnnualProductionChangeCost(y,t,r);
+RC2_DiscountedAnnualProductionChangeCost(y,f,t,r)$(TagDispatchableTechnology(t)=1 and ProductionChangeCost(r,t,y) <> 0 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0).. AnnualProductionChangeCost(y,t,r)/((1+TechnologyDiscountRate(r,t))**(YearVal(y)-smin(yy, YearVal(yy))+0.5)) =e= DiscountedAnnualProductionChangeCost(y,t,r);
 
 DiscountedAnnualProductionChangeCost.fx(y,t,r)$(TagDispatchableTechnology(t) = 0 or sum((m,f), OutputActivityRatio(r,t,f,m,y)) = 0 or ProductionChangeCost(r,t,y) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0 or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0) = 0;
 AnnualProductionChangeCost.fx(y,t,r)$(TagDispatchableTechnology(t) = 0 or sum((m,f), OutputActivityRatio(r,t,f,m,y)) = 0 or ProductionChangeCost(r,t,y) = 0 or AvailabilityFactor(r,t,y) = 0 or TotalAnnualMaxCapacity(r,t,y) = 0 or TotalTechnologyModelPeriodActivityUpperLimit(r,t) = 0) = 0;
@@ -798,7 +825,7 @@ AnnualProductionChangeCost.fx(y,t,r)$(TagDispatchableTechnology(t) = 0 or sum((m
 * ##############* Min Runing Constraint #############
 *
 equation MRC1_MinRunningConstraint(YEAR_FULL,TIMESLICE_FULL,FUEL,TECHNOLOGY,REGION_FULL);
-MRC1_MinRunningConstraint(y,l,f,t,r)$(MinActiveProductionPerTimeslice(y,l,f,t,r) > 0).. RateOfProductionByTechnology(y,l,t,f,r) =g= TotalCapacityAnnual(y,t,r)*AvailabilityFactor(r,t,y)*CapacityToActivityUnit(r,t)*MinActiveProductionPerTimeslice(y,l,f,t,r);
+MRC1_MinRunningConstraint(y,l,f,t,r)$(MinActiveProductionPerTimeslice(y,l,f,t,r) > 0).. sum(m$(OutputActivityRatio(r,t,f,m,y) <> 0), RateOfActivity(y,l,t,m,r)*OutputActivityRatio(r,t,f,m,y)) =g= TotalCapacityAnnual(y,t,r)*AvailabilityFactor(r,t,y)*CapacityToActivityUnit(r,t)*MinActiveProductionPerTimeslice(y,l,f,t,r);
 
 $endif
 
@@ -810,7 +837,7 @@ $endif
 equation CC1_AnnualCurtailmentCosts(YEAR_FULL,FUEL,REGION_FULL);
 CC1_AnnualCurtailmentCosts(y,f,r).. sum((l),Curtailment(y,l,f,r)*CurtailmentCostFactor(r,f,y)) =e= AnnualCurtailmentCost(y,f,r);
 equation CC2_DiscountedAnnualCurtailmentCosts(YEAR_FULL,FUEL,REGION_FULL);
-CC2_DiscountedAnnualCurtailmentCosts(y,f,r).. AnnualCurtailmentCost(y,f,r)/((1+DiscountRate(r))**(YearVal(y)-smin(yy, YearVal(yy))+0.5)) =e= DiscountedAnnualCurtailmentCost(y,f,r);
+CC2_DiscountedAnnualCurtailmentCosts(y,f,r).. AnnualCurtailmentCost(y,f,r)/((1+GeneralDiscountRate(r))**(YearVal(y)-smin(yy, YearVal(yy))+0.5)) =e= DiscountedAnnualCurtailmentCost(y,f,r);
 
 
 
@@ -818,38 +845,94 @@ $ifthen %switch_base_year_bounds% == 1
 *
 * ##############* General BaseYear Limits and trajectories #############
 *
-equation B1_BaseYearProductionLowerBound(year_full,t,f);
-B1_BaseYearProductionLowerBound(y,t,f)$(BaseYearProduction(t,f,y) <> 0).. sum(r,ProductionByTechnologyAnnual(y,t,f,r))+sum((DummyTechnology,r),ProductionByTechnologyAnnual(y,DummyTechnology,f,r)) =g= BaseYearProduction(t,f,y)*0.8;
+*equation B1_BaseYearProductionLowerBound(year_full,t,f);
+*B1_BaseYearProductionLowerBound(y,t,f)$(BaseYearProduction(t,f,y) <> 0).. sum(r,ProductionByTechnologyAnnual(y,t,f,r)) =g= BaseYearProduction(t,f,y)*(1-BaseYearSlack);
 
 equation B4a_RegionalBaseYearProductionLowerBound(YEAR_FULL,REGION_FULL,t,f);
-B4a_RegionalBaseYearProductionLowerBound(y,r,t,f)$(RegionalBaseYearProduction(r,t,f,y) <> 0).. ProductionByTechnologyAnnual(y,t,f,r) =g= RegionalBaseYearProduction(r,t,f,y)*0.8 - RegionalBaseYearProduction_neg(y,r,t,f);
+B4a_RegionalBaseYearProductionLowerBound(y,r,t,f)$(RegionalBaseYearProduction(r,t,f,y) <> 0).. ProductionByTechnologyAnnual(y,t,f,r) =g= RegionalBaseYearProduction(r,t,f,y)*(1-BaseYearSlack(f)) - RegionalBaseYearProduction_neg(y,r,t,f);
 
 equation B4b_RegionalBaseYearProductionUpperBound(YEAR_FULL,REGION_FULL,t,f);
-B4b_RegionalBaseYearProductionUpperBound(y,r,t,f)$(RegionalBaseYearProduction(r,t,f,y) <> 0).. ProductionByTechnologyAnnual(y,t,f,r) =l= RegionalBaseYearProduction(r,t,f,y)*1.02;
+B4b_RegionalBaseYearProductionUpperBound(y,r,t,'Power')$(RegionalBaseYearProduction(r,t,'Power',y) <> 0).. ProductionByTechnologyAnnual(y,t,'Power',r) =l= RegionalBaseYearProduction(r,t,'Power',y)+BaseYearOvershoot(r,t,'Power',y);
 
-equation B4c_RegionalBaseYearPowerProductionLowerBound(YEAR_FULL,REGION_FULL,t,f);
-B4c_RegionalBaseYearPowerProductionLowerBound('2020',r,t,'Power')$((AvailabilityFactor(r,t,'2020') <> 0))..
-ProductionByTechnologyAnnual('2020',t,'Power',r) =g= ProductionByTechnologyAnnual('2015',t,'Power',r)*0.85;
+*equation B4c_RegionalBaseYearPowerProductionLowerBound(YEAR_FULL,REGION_FULL,t,f);
+*B4c_RegionalBaseYearPowerProductionLowerBound('2020',r,t,'Power')$((AvailabilityFactor(r,t,'2020') <> 0))..
+*ProductionByTechnologyAnnual('2020',t,'Power',r) =g= ProductionByTechnologyAnnual('2015',t,'Power',r)*0.85;
 
 equation B4d_RegionalBaseYearPowerProductionLowerBound(YEAR_FULL,REGION_FULL,t,f);
-B4d_RegionalBaseYearPowerProductionLowerBound('2025',r,Coal,'Power')$((AvailabilityFactor(r,Coal,'2025') <> 0))..
-ProductionByTechnologyAnnual('2025',Coal,'Power',r) =g= ProductionByTechnologyAnnual('2015',Coal,'Power',r)*0.5;
+B4d_RegionalBaseYearPowerProductionLowerBound('2025',r,Coal,'Power')$((AvailabilityFactor(r,Coal,'2025')))..
+ProductionByTechnologyAnnual('2025',Coal,'Power',r) =g= ProductionByTechnologyAnnual('%year%',Coal,'Power',r)*0.4;
 
 equation B4e_RegionalBaseYearPowerProductionLowerBound(YEAR_FULL,REGION_FULL,t,f);
 B4e_RegionalBaseYearPowerProductionLowerBound('2030',r,Coal,'Power')$((AvailabilityFactor(r,Coal,'2030') <> 0))..
-ProductionByTechnologyAnnual('2030',Coal,'Power',r) =g= ProductionByTechnologyAnnual('2015',Coal,'Power',r)*0.1;
+ProductionByTechnologyAnnual('2030',Coal,'Power',r) =g= ProductionByTechnologyAnnual('%year%',Coal,'Power',r)*0.05;
 
 *
 * ####### limiting 2020 trajectory #############
 *
 
-equation B8a_TrajectoryProductionLowerBound(YEAR_FULL,t,f);
-B8a_TrajectoryProductionLowerBound(y,t,f)$(sum(r,ResidualCapacity(r,t,'2015')) > 0 and TrajectoryLowerLimit(y) <> 0 and YearVal(y) > 2015).. sum(r,ProductionByTechnologyAnnual(y,t,f,r)) =g= sum(r,ProductionByTechnologyAnnual(y-1,t,f,r))*TrajectoryLowerLimit(y);
+*equation B8a_TrajectoryProductionLowerBound(YEAR_FULL,t,f);
+*B8a_TrajectoryProductionLowerBound(y,t,f)$(sum(r,ResidualCapacity(r,t,'%year%')) > 0 and TrajectoryLowerLimit(y) <> 0 and YearVal(y) > %year%).. sum(r,ProductionByTechnologyAnnual(y,t,f,r)) =g= sum(r,ProductionByTechnologyAnnual(y-1,t,f,r))*TrajectoryLowerLimit(y);
 
-equation B8b_TrajectoryProductionUpperBound(YEAR_FULL,t,f);
-B8b_TrajectoryProductionUpperBound(y,t,f)$(sum(r,ResidualCapacity(r,t,'2015')) > 0 and TrajectoryUpperLimit(y) <> 0 and YearVal(y) > 2015).. sum(r,ProductionByTechnologyAnnual(y,t,f,r)) =l= sum(r,ProductionByTechnologyAnnual(y-1,t,f,r))*TrajectoryUpperLimit(y);
+*equation B8b_TrajectoryProductionUpperBound(YEAR_FULL,t,f);
+*B8b_TrajectoryProductionUpperBound(y,t,f)$(sum(r,ResidualCapacity(r,t,'%year%')) > 0 and TrajectoryUpperLimit(y) <> 0 and YearVal(y) > %year%).. sum(r,ProductionByTechnologyAnnual(y,t,f,r)) =l= sum(r,ProductionByTechnologyAnnual(y-1,t,f,r))*TrajectoryUpperLimit(y);
 
 $endif
+
+*
+* ######### Peaking Equations #############
+*
+$ifthen.equ_peaking_capacity %switch_peaking_capacity% == 1
+positive variable PeakingDemand(YEAR_FULL,REGION_FULL);
+positive variable PeakingCapacity(YEAR_FULL,REGION_FULL);
+scalar GWh_to_PJ /0.0036/;
+scalar PeakingSlack /%set_peaking_slack%/;
+scalar MinRunShare /%set_peaking_minrun_share%/;
+scalar RenewableCapacityFactorReduction /%set_peaking_res_cf%/;
+scalar MinThermalShare /%set_peaking_min_thermal%/
+
+equation PC1_PowerPeakingDemand(YEAR_FULL,REGION_FULL);
+PC1_PowerPeakingDemand(y,r)..
+PeakingDemand(y,r) =e=
+  sum((se,t)$(x_peakingDemand(r,se) and TagTechnologyToSector(t,se) and sum((s,m),TechnologyToStorage(y,m,t,s)) = 0),
+    UseByTechnologyAnnual(y,t,'power',r)/GWh_to_PJ*x_peakingDemand(r,se)/8760
+*     Demand per Year in PJ             to Gwh     Highest peak hour value   /number hours per year
+  ) + SpecifiedAnnualDemand(r,'power',y)/GWh_to_PJ*x_peakingDemand(r,'power')/8760
+;
+
+equation PC2_PowerPeakingCapacity(YEAR_FULL,REGION_FULL);
+PC2_PowerPeakingCapacity(y,r)..
+PeakingCapacity(y,r) =e=
+  sum((t)$(sum(m,OutputActivityRatio(r,t,'power',m,y)) and sum((s,m),TechnologyToStorage(y,m,t,s)) = 0),
+    (TotalCapacityAnnual(y,t,r)*AvailabilityFactor(r,t,y)*RenewableCapacityFactorReduction*(sum(l,CapacityFactor(r,t,l,y))/card(l)))$(sum(l,CapacityFactor(r,t,l,y)) < card(l))
+  + (TotalCapacityAnnual(y,t,r)*AvailabilityFactor(r,t,y))$(sum(l,CapacityFactor(r,t,l,y)) >= card(l))
+  )
+;
+
+equation PC3_PeakingConstraint(YEAR_FULL,REGION_FULL);
+PC3_PeakingConstraint(y,r)$(YearVal(y) > %set_peaking_startyear%)..
+  PeakingCapacity(y,r)
+$ifthen.equ_peaking_with_trade %switch_peaking_with_trade% == 1
++ sum(rr,TotalTradeCapacity(y,'Power',rr,r))
+$endif.equ_peaking_with_trade
+$ifthen.equ_peaking_with_storages %switch_peaking_with_storages% == 1
++ sum(t$(sum(m,OutputActivityRatio(r,t,'power',m,y)) and sum((s,m),TechnologyToStorage(y,m,t,s)) = 0), TotalCapacityAnnual(y,t,r))
+$endif.equ_peaking_with_storages
+=g= PeakingDemand(y,r)*PeakingSlack
+;
+
+$ifthen.equ_peaking_minThermal %switch_peaking_with_storages% == 1
+equation PC3b_PeakingConstraint_Thermal(YEAR_FULL,REGION_FULL);
+PC3b_PeakingConstraint_Thermal(y,r).. PeakingCapacity(y,r) =g= MinThermalShare*PeakingDemand(y,r)*PeakingSlack;
+$endif.equ_peaking_minThermal
+
+$ifthen.equ_peaking_minrun %switch_peaking_minrun% == 1
+equation PC4_MinRunConstraint(YEAR_FULL,TECHNOLOGY,REGION_FULL);
+PC4_MinRunConstraint(y,t,r)$(TagTechnologyToSector(t,'Power')=1 and AvailabilityFactor(r,t,y)<=1 and TagDispatchableTechnology(t)=1 and AvailabilityFactor(r,t,y) > 0 and TotalAnnualMaxCapacity(r,t,y) > 0 and TotalTechnologyModelPeriodActivityUpperLimit(r,t) > 0 and TotalCapacityAnnual.up(y,t,r) > 0 and YearVal(y) > %set_peaking_startyear%)..
+sum(l, sum(m, RateOfActivity(y,l,t,m,r))*YearSplit(l,y)) =g= sum(l,TotalCapacityAnnual(y,t,r)*CapacityFactor(r,t,l,y)*YearSplit(l,y)*AvailabilityFactor(r,t,y)*CapacityToActivityUnit(r,t))*MinRunShare;
+$endif.equ_peaking_minrun
+
+$endif.equ_peaking_capacity
+
 
 $ifthen %switch_endogenous_employment% == 1
 

@@ -1,10 +1,10 @@
 * ############# genesysmod_scenariodata_middleearth.gms ##############
 *
-* GENeSYS-MOD v3.0 [Global Energy System Model]  ~ December 2020
+* GENeSYS-MOD v3.1 [Global Energy System Model]  ~ March 2022
 *
 * Based on OSEMOSYS 2011.07.07 conversion to GAMS by Ken Noble, Noble-Soft Systems - August 2012
 *
-* Updated to newest OSeMOSYS-Version (2016.08) and further improved with additional equations 2016 - 2020
+* Updated to newest OSeMOSYS-Version (2016.08) and further improved with additional equations 2016 - 2022
 * by Konstantin Löffler, Thorsten Burandt, Karlo Hainsch
 *
 * #############################################################
@@ -28,6 +28,9 @@
 
 CapacityFactor(r,'RES_PV_Rooftop_Commercial',l,y) = CapacityFactor(r,'RES_PV_Utility_Avg',l,y) ;
 CapacityFactor(r,'RES_PV_Rooftop_Residential',l,y) = CapacityFactor(r,'RES_PV_Utility_Avg',l,y) ;
+CapacityFactor(r,'RES_CSP',l,y) = CapacityFactor(r,'RES_PV_Utility_Opt',l,y) ;
+CapacityFactor(r,'HLR_Solar_Thermal',l,y) = CapacityFactor(r,'RES_PV_Utility_Avg',l,y) ;
+CapacityFactor(r,'HLI_Solar_Thermal',l,y) = CapacityFactor(r,'RES_PV_Utility_Avg',l,y) ;
 
 AvailabilityFactor(r,'HLI_Geothermal',y) = 0;
 
@@ -81,5 +84,3 @@ TotalAnnualMaxCapacity(r,'X_Gasifier',y)$(YearVal(y) > 2015) = 9999;
 *
 equation TrPl1a_TradeCapacityPipelinesLines(YEAR_FULL,TIMESLICE_FULL,REGION_FULL,rr_full);
 TrPl1a_TradeCapacityPipelinesLines(y,l,r,rr).. sum(GasFuels$(TradeRoute(y,GasFuels,r,rr) > 0), Import(y,l,GasFuels,rr,r)) =l= TotalTradeCapacity(y,'Gas_Natural',r,rr);
-
-

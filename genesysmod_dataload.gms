@@ -1,10 +1,10 @@
 * ###################### genesysmod_dataload.gms #######################
 *
-* GENeSYS-MOD v3.0 [Global Energy System Model]  ~ December 2020
+* GENeSYS-MOD v3.1 [Global Energy System Model]  ~ March 2022
 *
 * Based on OSEMOSYS 2011.07.07 conversion to GAMS by Ken Noble, Noble-Soft Systems - August 2012
 *
-* Updated to newest OSeMOSYS-Version (2016.08) and further improved with additional equations 2016 - 2020
+* Updated to newest OSeMOSYS-Version (2016.08) and further improved with additional equations 2016 - 2022
 * by Konstantin Löffler, Thorsten Burandt, Karlo Hainsch
 *
 * #############################################################
@@ -134,7 +134,7 @@ se=0
 
         par=ReserveMarginTagTechnology  Rng=Par_ReserveMarginTagTechnology!A5            rdim=2        cdim=1
 
-        par=RegionalCCSLimit             Rng=Par_RegionalCCSLimit!A5               rdim=1        cdim=0
+        par=RegionalCCSLimit             Rng=Par_RegionalCCSLimit!A6               rdim=1        cdim=0
 
         par=TechnologyToStorage   Rng=Par_TechnologyToStorage!A5                         rdim=3        cdim=1
         par=TechnologyFromStorage Rng=Par_TechnologyFromStorage!A5                       rdim=3        cdim=1
@@ -236,6 +236,8 @@ se=0
         par=TagTechnologyToModalType       Rng=Par_TagTechnologyToModalType!A5                       rdim=2        cdim=1
 
         par=TagTechnologyToSector       Rng=Par_TagTechnologyToSector!A5                       rdim=1        cdim=1
+        par=TagDemandFuelToSector       Rng=Par_TagDemandFuelToSector!A5                       rdim=1        cdim=1
+        par=TagElectricTechnology Rng=Par_TagElectricTechnology!A4                       rdim=1 cdim=0
 
 $offecho
 
@@ -248,10 +250,10 @@ $loadm ReserveMargin ReserveMarginTagTechnology
 $loadm ReserveMarginTagFuel
 $loadm InputActivityRatio OutputActivityRatio FixedCost CapitalCost VariableCost  EmissionsPenaltyTagTechnology
 $loadm AvailabilityFactor  EmissionActivityRatio OperationalLife   EmissionContentPerFuel
-$loadm TechnologyToStorage TechnologyFromStorage StorageMaxChargeRate StorageMaxDischargeRate MinStorageCharge
+$loadm StorageMaxChargeRate StorageMaxDischargeRate MinStorageCharge
 $loadm CapitalCostStorage OperationalLifeStorage
 $loadm  TagTechnologyToModalType
-$loadm TagTechnologyToSector
+$loadm TagTechnologyToSector TagDemandFuelToSector TagElectricTechnology
 $offUNDF
 
 
@@ -271,16 +273,16 @@ EmissionsPenaltyTagTechnology(REGION_FULL,t,e,y)$(EmissionsPenaltyTagTechnology(
 
 ReserveMarginTagTechnology(REGION_FULL,TECHNOLOGY,y)$(ReserveMarginTagTechnology(REGION_FULL,TECHNOLOGY,y) = 0) = ReserveMarginTagTechnology('World',TECHNOLOGY,y);
 
-StorageMaxChargeRate(REGION_FULL,s) = StorageMaxChargeRate('World',s);
-StorageMaxDischargeRate(REGION_FULL,s) = StorageMaxDischargeRate('World',s);
-EmissionActivityRatio(REGION_FULL,TECHNOLOGY,EMISSION,MODE_OF_OPERATION,YEAR) =  EmissionActivityRatio('World',TECHNOLOGY,EMISSION,MODE_OF_OPERATION,YEAR);
+StorageMaxChargeRate(REGION_FULL,s)$(StorageMaxChargeRate(REGION_FULL,s)=0) = StorageMaxChargeRate('World',s);
+StorageMaxDischargeRate(REGION_FULL,s)$(StorageMaxDischargeRate(REGION_FULL,s)=0) = StorageMaxDischargeRate('World',s);
+EmissionActivityRatio(REGION_FULL,TECHNOLOGY,EMISSION,MODE_OF_OPERATION,YEAR)$(EmissionActivityRatio(REGION_FULL,TECHNOLOGY,EMISSION,MODE_OF_OPERATION,YEAR)=0) =  EmissionActivityRatio('World',TECHNOLOGY,EMISSION,MODE_OF_OPERATION,YEAR);
 
 CapacityToActivityUnit(r_full,t)$(CapacityToActivityUnit(r_full,t) = 0) = CapacityToActivityUnit('World',t);
-ReserveMarginTagFuel(r_full,f,y) =  ReserveMarginTagFuel('World',f,y);
-ReserveMargin(r_full,y) = ReserveMargin('World',y);
-ReserveMarginTagTechnology(r_full,t,y) = ReserveMarginTagTechnology('World',t,y);
-MinStorageCharge(r_full,s,y) = MinStorageCharge('World',s,y);
-CapitalCostStorage(r_full,s,y) = CapitalCostStorage('World',s,y);
+ReserveMarginTagFuel(r_full,f,y)$(ReserveMarginTagFuel(r_full,f,y)=0) =  ReserveMarginTagFuel('World',f,y);
+ReserveMargin(r_full,y)$(ReserveMargin(r_full,y)=0) = ReserveMargin('World',y);
+ReserveMarginTagTechnology(r_full,t,y)$(ReserveMarginTagTechnology(r_full,t,y)=0) = ReserveMarginTagTechnology('World',t,y);
+MinStorageCharge(r_full,s,y)$(MinStorageCharge(r_full,s,y)=0) = MinStorageCharge('World',s,y);
+CapitalCostStorage(r_full,s,y)$(CapitalCostStorage(r_full,s,y)=0) = CapitalCostStorage('World',s,y);
 
 
 *
@@ -294,6 +296,9 @@ StartYear = %year% ;
 $ifthen %switch_all_regions% == 1
 REGION(REGION_FULL) = yes;
 REGION('World') = no;
+$if set exclude_region1 REGION('%exclude_region1%') = no;
+$if set exclude_region2 REGION('%exclude_region2%') = no;
+$if set exclude_region3 REGION('%exclude_region3%') = no;
 $else
 REGION(REGION_FULL)$(ord(REGION_FULL) < 5) = yes;
 REGION('World') = no;
@@ -316,8 +321,8 @@ $endif
 TradeRoute(y,f,r,rr) = Readin_TradeRoute2015(f,r,rr);
 TradeCapacity(y,'Power',r,rr) = Readin_PowerTradeCapacity('power',r,rr,y);
 
-TradeCosts(f,r,rr) = Readin_TradeCosts(f,r,rr)*5;
-GrowthRateTradeCapacity(y,'Power',r,rr) = GrowthRateTradeCapacity('2015','Power',r,rr);
+TradeCosts(f,r,rr) = Readin_TradeCosts(f,r,rr);
+GrowthRateTradeCapacity(y,'Power',r,rr) = GrowthRateTradeCapacity('%year%','Power',r,rr);
 
 TradeLossFactor(y,'Power') = 0.00003;
 TradeLossBetweenRegions(y,f,r,rr) = TradeLossFactor(y,f)*TradeRoute(y,f,r,rr);

@@ -1,10 +1,10 @@
 * ###################### genesysmod_bounds.gms #######################
 *
-* GENeSYS-MOD v3.0 [Global Energy System Model]  ~ December 2020
+* GENeSYS-MOD v3.1 [Global Energy System Model]  ~ March 2022
 *
 * Based on OSEMOSYS 2011.07.07 conversion to GAMS by Ken Noble, Noble-Soft Systems - August 2012
 *
-* Updated to newest OSeMOSYS-Version (2016.08) and further improved with additional equations 2016 - 2020
+* Updated to newest OSeMOSYS-Version (2016.08) and further improved with additional equations 2016 - 2022
 * by Konstantin Löffler, Thorsten Burandt, Karlo Hainsch
 *
 * #############################################################
@@ -44,6 +44,9 @@ TotalTechnologyModelPeriodActivityUpperLimit(REGION,TECHNOLOGY) = 999999;
 TotalTechnologyModelPeriodActivityLowerLimit(REGION,TECHNOLOGY) = 0;
 TotalTechnologyAnnualActivityUpperLimit(REGION,TECHNOLOGY,y)$(TotalTechnologyAnnualActivityUpperLimit(REGION,TECHNOLOGY,y) = 0) = 999999;
 
+TradeCosts('ETS',r,rr)$(not TradeCosts('ETS',r,rr)) = 0.01;
+VariableCost(r,t,m,y)$(not VariableCost(r,t,m,y)) = 0.01;
+
 *** Important multiplication due to 5-year-steps
 EmissionActivityRatio(r,t,e,m,y) =  EmissionActivityRatio(r,t,e,m,y);
 VariableCost(r,t,m,y) = VariableCost(r,t,m,y);
@@ -59,24 +62,26 @@ TotalAnnualMaxCapacity(r,t,y)$(ResidualCapacity(r,t,y) > TotalAnnualMaxCapacity(
 *
 * ####### Dummy-Technologies [enable for test purposes, if model runs infeasible] #############
 *
-DummyTechnology('Infeasability_HLI') = yes;
-DummyTechnology('Infeasability_HMI') = yes;
-DummyTechnology('Infeasability_HHI') = yes;
-DummyTechnology('Infeasability_HRI') = yes;
-DummyTechnology('Infeasability_Power') = yes;
-DummyTechnology('Infeasability_Mob_pass') = yes;
-DummyTechnology('Infeasability_Mob_freight') = yes;
+DummyTechnology('Infeasibility_HLI') = yes;
+DummyTechnology('Infeasibility_HMI') = yes;
+DummyTechnology('Infeasibility_HHI') = yes;
+DummyTechnology('Infeasibility_HRI') = yes;
+DummyTechnology('Infeasibility_Power') = yes;
+DummyTechnology('Infeasibility_Mob_Passenger') = yes;
+DummyTechnology('Infeasibility_Mob_Freight') = yes;
+TagTechnologyToSector(DummyTechnology,'Infeasibility') = 1;
 
 AvailabilityFactor(r,DummyTechnology,y) = 0;
 
 $ifthen %switch_infeasibility_tech% == 1
-OutputActivityRatio(REGION,'Infeasability_HLI','Heat_Low_Industrial','1',y) = 1;
-OutputActivityRatio(REGION,'Infeasability_HMI','Heat_Medium_Industrial','1',y) = 1;
-OutputActivityRatio(REGION,'Infeasability_HHI','Heat_High_Industrial','1',y) = 1;
-OutputActivityRatio(REGION,'Infeasability_HRI','Heat_Low_Residential','1',y) = 1;
-OutputActivityRatio(REGION,'Infeasability_Power','Power','1',y) = 1;
-OutputActivityRatio(REGION,'Infeasability_mob_freight','Mobility_Freight','1',y) = 1 ;
-OutputActivityRatio(REGION,'Infeasability_mob_freight','Mobility_Freight','1',y) = 1 ;
+OutputActivityRatio(REGION,'Infeasibility_HLI','Heat_Low_Industrial','1',y) = 1;
+OutputActivityRatio(REGION,'Infeasibility_HMI','Heat_Medium_Industrial','1',y) = 1;
+OutputActivityRatio(REGION,'Infeasibility_HHI','Heat_High_Industrial','1',y) = 1;
+OutputActivityRatio(REGION,'Infeasibility_HRI','Heat_Low_Residential','1',y) = 1;
+OutputActivityRatio(REGION,'Infeasibility_Power','Power','1',y) = 1;
+OutputActivityRatio(REGION,'Infeasibility_Mob_Passenger','Mobility_Passenger','1',y) = 1 ;
+OutputActivityRatio(REGION,'Infeasibility_Mob_Freight','Mobility_Freight','1',y) = 1 ;
+
 
 CapacityToActivityUnit(r,DummyTechnology) = 31.56;
 
@@ -129,14 +134,21 @@ CapacityFactor(r,'Res_PV_Rooftop_Residential',l,y) = CapacityFactor(r,'Res_PV_Ro
 * ####### No new capacity construction in 2015 #############
 *
 
-NewCapacity.fx('2015',Transformation,r) = 0;
-NewCapacity.fx('2015',PowerSupply,r) = 0;
-NewCapacity.fx('2015',SectorCoupling,r) = 0;
-NewCapacity.fx('2015',Transformation,r) = 0;
-NewCapacity.fx('2015',StorageDummies,r) = 0;
+NewCapacity.fx('%year%',Transformation,r) = 0;
+NewCapacity.fx('%year%',PowerSupply,r) = 0;
+NewCapacity.fx('%year%',SectorCoupling,r) = 0;
+NewCapacity.fx('%year%',Transformation,r) = 0;
+NewCapacity.fx('%year%',StorageDummies,r) = 0;
 
-NewCapacity.up('2015',Biomass,r) = +INF;
-NewCapacity.up('2015','HLR_Gas_Boiler',r) = +INF;
+NewCapacity.up('%year%',Biomass,r) = +INF;
+NewCapacity.up('%year%','HLR_Gas_Boiler',r) = +INF;
+NewCapacity.up('%year%','HLI_Gas_Boiler',r) = +INF;
+NewCapacity.up('%year%','HHI_BF_BOF',r) = +INF;
+NewCapacity.up('%year%','HHI_Bio_BF_BOF',r) = +INF;
+NewCapacity.up('%year%','HHI_Scrap_EAF',r) = +INF;
+NewCapacity.up('%year%','HHI_DRI_EAF',r) = +INF;
+NewCapacity.up('%year%',t,r)$(TagTechnologyToSector(t,'CHP')) = +INF;
+
 
 *** ReserveMargin initialization
 ReserveMargin(r,y)$(not ReserveMargin(r,y)) = 0;
@@ -171,6 +183,9 @@ Curtailment.fx(y,l,TransportFuels,r) = 0;
 Curtailment.up(y,l,'Heat_High_Industrial',r) = 1;
 Curtailment.up(y,l,'Heat_Medium_Industrial',r) = 1;
 Curtailment.up(y,l,'Heat_Low_Industrial',r) = 1;
+Curtailment.up(y,l,'Heat_Low_Residential',r) = 0.5;
+
+AnnualSectoralEmissionLimit(e,se,y)$(not AnnualSectoralEmissionLimit(e,se,y)) = 999999;
 
 *
 * ####### CCS #############
@@ -261,3 +276,5 @@ scalar start_hour /%elmod_starthour%/;
 
 StorageLevelTSStart.fx('S_Battery_Li-Ion',y,l,r)$(mod((ord(l)+(start_hour/hour_steps)),(24/hour_steps)) = 0) = 0;
 StorageLevelTSStart.fx('S_Battery_Redox',y,l,r)$(mod((ord(l)+(start_hour/hour_steps)),(24/hour_steps)) = 0) = 0;
+StorageLevelTSStart.fx('S_Heat_HLR',y,l,r)$(mod((ord(l)+(start_hour/hour_steps)),(24/hour_steps)) = 0) = 0;
+StorageLevelTSStart.fx('S_Heat_HLI',y,l,r)$(mod((ord(l)+(start_hour/hour_steps)),(24/hour_steps)) = 0) = 0;

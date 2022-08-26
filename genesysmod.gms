@@ -1,10 +1,10 @@
 * ###################### genesysmod.gms #######################
 *
-* GENeSYS-MOD v3.0 [Global Energy System Model]  ~ December 2020
+* GENeSYS-MOD v3.1 [Global Energy System Model]  ~ March 2022
 *
 * Based on OSEMOSYS 2011.07.07 conversion to GAMS by Ken Noble, Noble-Soft Systems - August 2012
 *
-* Updated to newest OSeMOSYS-Version (2016.08) and further improved with additional equations 2016 - 2020
+* Updated to newest OSeMOSYS-Version (2016.08) and further improved with additional equations 2016 - 2022
 * by Konstantin Löffler, Thorsten Burandt, Karlo Hainsch
 *
 * #############################################################
@@ -39,28 +39,41 @@ $if not set switch_ccs                   $setglobal switch_ccs 1
 $if not set switch_ramping               $setglobal switch_ramping 0
 $if not set switch_short_term_storage    $setglobal switch_short_term_storage 1
 $if not set switch_all_regions           $setglobal switch_all_regions 1
-$if not set switch_infeasibility_tech    $setglobal switch_infeasibility_tech 1
+$if not set switch_infeasibility_tech    $setglobal switch_infeasibility_tech 0
 $if not set switch_base_year_bounds      $setglobal switch_base_year_bounds 1
 $if not set switch_only_load_gdx         $setglobal switch_only_load_gdx 0
-$if not set switch_write_output          $setglobal switch_write_output csv
+$if not set switch_write_output          $setglobal switch_write_output gdx
 $if not set switch_aggregate_region      $setglobal switch_aggregate_region 0
 $if not set switch_intertemporal         $setglobal switch_intertemporal 0
 $if not set switch_weighted_emissions    $setglobal switch_weighted_emissions 1
 $if not set switch_employment_calculation $setglobal switch_employment_calculation 0
 $if not set switch_test_data_load        $setglobal switch_test_data_load 0
 $if not set switch_only_write_results    $setglobal switch_only_write_results 0
+$if not set switch_symmetric_transmission $setglobal switch_symmetric_transmission 0.85
 
 
-$if not set solver                       $setglobal solver gurobi
+$if not set switch_peaking_capacity      $setglobal switch_peaking_capacity 1
+$if not set switch_peaking_with_trade    $setglobal switch_peaking_with_trade 0
+$if not set switch_peaking_with_storages $setglobal switch_peaking_with_storages 1
+$if not set switch_peaking_minrun        $setglobal switch_peaking_minrun 1
+$if not set set_peaking_slack            $setglobal set_peaking_slack 1.0
+*consider vRES only partially (1.0 consider vRES fully, 0.0 ignore vRES in peaking equation)
+$if not set set_peaking_res_cf           $setglobal set_peaking_res_cf 0.5
+$if not set set_peaking_min_thermal      $setglobal set_peaking_min_thermal 0.5
+$if not set set_peaking_startyear        $setglobal set_peaking_startyear 2025
+$if not set set_peaking_minrun_share     $setglobal set_peaking_minrun_share 0.15
+
+
+$if not set solver                       $setglobal solver cplex
 $if not set model_region                 $setglobal model_region middleearth
 $if not set data_base_region             $setglobal data_base_region Gondor
-$if not set global_data_file             $setglobal global_data_file Global_Data_v05_oE
-$if not set data_file                    $setglobal data_file Data_MiddleEarth_v01
+$if not set global_data_file             $setglobal global_data_file Global_Data_v13_oE_kl_26_04_2022
+$if not set data_file                    $setglobal data_file Data_MiddleEarth_v02
 $if not set eployment_data_file          $setglobal employment_data_file Employment_v01_06_11_2019
 $if not set hourly_data_file             $setglobal hourly_data_file Hourly_Data_MiddleEarth_v01
-$if not set threads                      $setglobal threads -2
+$if not set threads                      $setglobal threads 6
 $if not set timeseries                   $setglobal timeseries elmod
-$if not set elmod_nthhour                $setglobal elmod_nthhour 244
+$if not set elmod_nthhour                $setglobal elmod_nthhour 484
 $if not set elmod_starthour              $setglobal elmod_starthour 8
 $if not set elmod_dunkelflaute           $setglobal elmod_dunkelflaute 0
 $if not set elmod_hour_steps             $setglobal elmod_hour_steps 4
@@ -69,6 +82,7 @@ $if not set elmod_hour_steps             $setglobal elmod_hour_steps 4
 $if not set emissionPathway              $setglobal emissionPathway MiddleEarth
 $if not set emissionScenario             $setglobal emissionScenario globalLimit
 
+$if not set socialdiscountrate           $setglobal socialdiscountrate 0.05
 
 $ifthen %switch_unixPath% == 1
 $if not set inputdir                     $setglobal inputdir Inputdata/
@@ -83,7 +97,6 @@ $if not set resultdir                    $setglobal resultdir Results\
 $endif
 
 option dnlp = ipopt;
-
 
 *
 * ####### Declarations #############
@@ -125,6 +138,9 @@ $else
 display "HINT: No scenario data for region %model_region% found!";
 $endif
 
+$offlisting
+$include genesysmod_errorcheck.gms
+
 $ifthen %switch_test_data_load% == 0
 $ifthen %switch_only_write_results% == 0
 *
@@ -150,13 +166,22 @@ threads %threads%
 parallelmode -1
 lpmethod 4
 *names no
-solutiontype 2
+*solutiontype 2
 quality yes
 barobjrng 1e+075
 tilim 1000000
 $offecho
 
 $onecho > gurobi.opt
+threads %threads%
+method 2
+names no
+barhomogeneous 1
+timelimit 1000000
+$offecho
+
+
+$onecho > osigurobi.opt
 threads %threads%
 method 2
 names no
@@ -208,6 +233,8 @@ heapSizeBeforSolve = heapSize;
 
 solve genesys minimizing z using lp;
 
+$include genesysmod_variable_parameter.gms
+
 scalar heapSizeAfterSolve;
 heapSizeAfterSolve = heapSize;
 
@@ -221,6 +248,9 @@ $endif
 * ####### Creating Result Files #############
 *
 $include genesysmod_results.gms
+$ifthen %switch_only_write_results% == 0
+$include genesysmod_levelizedcosts.gms
+$endif
 
 $ifthen not %switch_write_output% == xls
 $ifthen not %switch_write_output% == csv

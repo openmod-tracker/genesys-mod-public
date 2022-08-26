@@ -1,10 +1,10 @@
 * ###################### genesysmod_timeseries_reduction.gms #######################
 *
-* GENeSYS-MOD v3.0 [Global Energy System Model]  ~ December 2020
+* GENeSYS-MOD v3.1 [Global Energy System Model]  ~ March 2022
 *
 * Based on OSEMOSYS 2011.07.07 conversion to GAMS by Ken Noble, Noble-Soft Systems - August 2012
 *
-* Updated to newest OSeMOSYS-Version (2016.08) and further improved with additional equations 2016 - 2020
+* Updated to newest OSeMOSYS-Version (2016.08) and further improved with additional equations 2016 - 2022
 * by Konstantin Löffler, Thorsten Burandt, Karlo Hainsch
 *
 * #############################################################
@@ -36,10 +36,10 @@ set COUNTRY_DATA_ENTRIES
 /load,
 pv_avg, pv_inf, pv_opt,
 wind_onshore_avg, wind_onshore_inf, wind_onshore_opt,
-wind_offshore,
+wind_offshore,wind_offshore_shallow,wind_offshore_deep,
 mobility_psng,
 heat_low, heat_high,
-heat_pump_air, heat_pump_ground,hydro_ror/;
+heat_pump_air, heat_pump_ground,hydro_ror,pv_tracking/;
 alias (cde,COUNTRY_DATA_ENTRIES);
 
 parameter CountryData(REGION_FULL,TIMESLICE_FULL,COUNTRY_DATA_ENTRIES);
@@ -48,10 +48,13 @@ parameter CountryData_Load(TIMESLICE_FULL,REGION_FULL);
 parameter CountryData_PV_avg(TIMESLICE_FULL,REGION_FULL);
 parameter CountryData_PV_inf(TIMESLICE_FULL,REGION_FULL);
 parameter CountryData_PV_opt(TIMESLICE_FULL,REGION_FULL);
+parameter CountryData_PV_tracking(TIMESLICE_FULL,REGION_FULL);
 parameter CountryData_Wind_Onshore_avg(TIMESLICE_FULL,REGION_FULL);
 parameter CountryData_Wind_Onshore_inf(TIMESLICE_FULL,REGION_FULL);
 parameter CountryData_Wind_Onshore_opt(TIMESLICE_FULL,REGION_FULL);
 parameter CountryData_Wind_Offshore(TIMESLICE_FULL,REGION_FULL);
+parameter CountryData_Wind_Offshore_Shallow(TIMESLICE_FULL,REGION_FULL);
+parameter CountryData_Wind_Offshore_Deep(TIMESLICE_FULL,REGION_FULL);
 parameter CountryData_Mobility_Psng(TIMESLICE_FULL,REGION_FULL);
 parameter CountryData_Heat_Low(TIMESLICE_FULL,REGION_FULL);
 parameter CountryData_Heat_High(TIMESLICE_FULL,REGION_FULL);
@@ -71,10 +74,13 @@ se=0
          par=CountryData_PV_inf            Rng=PV_INF!A1              rdim=1    cdim=1
          par=CountryData_PV_avg            Rng=PV_AVG!A1              rdim=1    cdim=1
          par=CountryData_PV_opt            Rng=PV_OPT!A1              rdim=1    cdim=1
+         par=CountryData_PV_tracking       Rng=PV_TRA!A1              rdim=1    cdim=1
          par=CountryData_Wind_Onshore_inf  Rng=WIND_ONSHORE_INF!A1    rdim=1    cdim=1
          par=CountryData_Wind_Onshore_avg  Rng=WIND_ONSHORE_AVG!A1    rdim=1    cdim=1
          par=CountryData_Wind_Onshore_opt  Rng=WIND_ONSHORE_OPT!A1    rdim=1    cdim=1
          par=CountryData_Wind_Offshore Rng=WIND_OFFSHORE!A1   rdim=1    cdim=1
+         par=CountryData_Wind_Offshore_Shallow Rng=WIND_OFFSHORE_SHALLOW!A1   rdim=1    cdim=1
+         par=CountryData_Wind_Offshore_Deep Rng=WIND_OFFSHORE_DEEP!A1   rdim=1    cdim=1
          par=CountryData_Heat_High     Rng=HEAT_HIGH!A1       rdim=1    cdim=1
          par=CountryData_Heat_Low      Rng=HEAT_LOW!A1        rdim=1    cdim=1
          par=CountryData_Mobility_Psng Rng=MOBILITY_PSNG!A1   rdim=1    cdim=1
@@ -86,23 +92,38 @@ $offecho
 $ifi %switch_only_load_gdx%==0 $call "gdxxrw %inputdir%%hourly_data_file%.xlsx @%tempdir%temp_%hourly_data_file%_elmod.tmp o=%gdxdir%%hourly_data_file%_elmod.gdx MaxDupeErrors=99 CheckDate";
 $GDXin %gdxdir%%hourly_data_file%_elmod.gdx
 $onUNDF
-$load CountryData_PV_inf, CountryData_PV_avg, CountryData_PV_opt, CountryData_Wind_Onshore_inf, CountryData_Wind_Onshore_avg, CountryData_Wind_Onshore_opt, CountryData_HeatPump_GroundSource, CountryData_HeatPump_AirSource, CountryData_Load, CountryData_Wind_Offshore, CountryData_Heat_High, CountryData_Heat_Low, CountryData_Mobility_Psng, CountryData_Hydro_RoR
+$load CountryData_PV_inf, CountryData_PV_avg, CountryData_PV_opt, CountryData_PV_tracking, CountryData_Wind_Onshore_inf, CountryData_Wind_Onshore_avg, CountryData_Wind_Onshore_opt, CountryData_HeatPump_GroundSource, CountryData_HeatPump_AirSource, CountryData_Load, CountryData_Wind_Offshore, CountryData_Heat_High, CountryData_Heat_Low, CountryData_Mobility_Psng, CountryData_Hydro_RoR, CountryData_Wind_Offshore_Deep, CountryData_Wind_Offshore_Shallow
 $offUNDF
 
 CountryData(r_full, l_full, 'load') = CountryData_Load(l_full, r_full);
 CountryData(r_full, l_full, 'pv_avg') = CountryData_PV_avg(l_full,  r_full);
 CountryData(r_full, l_full, 'pv_inf') = CountryData_PV_inf(l_full,  r_full);
 CountryData(r_full, l_full, 'pv_opt') = CountryData_PV_opt(l_full,  r_full);
+CountryData(r_full, l_full, 'pv_tracking') = CountryData_PV_tracking(l_full,  r_full);
 CountryData(r_full, l_full, 'wind_onshore_avg') = CountryData_Wind_Onshore_avg(l_full, r_full);
 CountryData(r_full, l_full, 'wind_onshore_inf') = CountryData_Wind_Onshore_inf(l_full, r_full);
 CountryData(r_full, l_full, 'wind_onshore_opt') = CountryData_Wind_Onshore_opt(l_full, r_full);
 CountryData(r_full, l_full, 'wind_offshore') = CountryData_Wind_Offshore(l_full, r_full);
+CountryData(r_full, l_full, 'wind_offshore_deep') = CountryData_Wind_Offshore_Deep(l_full, r_full);
+CountryData(r_full, l_full, 'wind_offshore_shallow') = CountryData_Wind_Offshore_Shallow(l_full, r_full);
 CountryData(r_full, l_full, 'heat_low') = CountryData_Heat_Low(l_full, r_full);
 CountryData(r_full, l_full, 'heat_high') = CountryData_Heat_High(l_full, r_full);
 CountryData(r_full, l_full, 'heat_pump_air') = CountryData_HeatPump_AirSource(l_full, r_full);
 CountryData(r_full, l_full, 'heat_pump_ground') = CountryData_HeatPump_GroundSource(l_full, r_full);
 CountryData(r_full, l_full, 'mobility_psng') = CountryData_Mobility_Psng(l_full, r_full);
 CountryData(r_full, l_full, 'hydro_ror') = CountryData_Hydro_RoR(l_full, r_full);
+
+parameter x_averageTimeSeriesValue(r_full, cde);
+x_averageTimeSeriesValue(r,cde)${sum(l_full, CountryData(r,l_full,cde))} = (sum(l_full,CountryData(r,l_full,cde))/8760);
+
+parameter x_peakingDemand(r_full, se);
+x_peakingDemand(r,'industry') = smax((l_full),CountryData(r,l_full,'heat_high')/x_averageTimeSeriesValue(r, 'heat_high'));
+x_peakingDemand(r,'buildings') = smax((l_full),CountryData(r,l_full,'heat_low')/x_averageTimeSeriesValue(r, 'heat_low'));
+x_peakingDemand(r,'transportation') = smax((l_full),CountryData(r,l_full,'mobility_psng')/x_averageTimeSeriesValue(r, 'mobility_psng'));
+x_peakingDemand(r,'power') = smax((l_full),CountryData(r,l_full,'load')/x_averageTimeSeriesValue(r, 'load'));
+
+parameter negativeCDE(r_full, l_full, cde);
+negativeCDE(r_full, l_full, cde)$(CountryData(r_full, l_full, cde) < 0) = CountryData(r_full, l_full, cde);
 
 * choose every %elmod_nthhour% hour starting with the %elmod_starthour%
 l(l_full)$(mod((ord(l_full) - %elmod_starthour%), %elmod_nthhour%) = 0) = yes;
@@ -129,9 +150,11 @@ Dunkelflaute(r_full,l_full,'wind_offshore')$(ord(l_full) = (((24 - %elmod_starth
 
 Dunkelflaute(r_full,l_full,'pv_avg')$(ord(l_full) = (((24 - %elmod_starthour%) * %elmod_nthhour% + %elmod_starthour%) + iterator)) = 0.5;
 Dunkelflaute(r_full,l_full,'wind_onshore_avg')$(ord(l_full) = (((24 - %elmod_starthour%) * %elmod_nthhour% + %elmod_starthour%) + iterator)) = 0.1;
+Dunkelflaute(r_full,l_full,'wind_offshore_shallow')$(ord(l_full) = (((24 - %elmod_starthour%) * %elmod_nthhour% + %elmod_starthour%) + iterator)) = 0.1;
 
 Dunkelflaute(r_full,l_full,'pv_opt')$(ord(l_full) = (((24 - %elmod_starthour%) * %elmod_nthhour% + %elmod_starthour%) + iterator)) = 0.5;
 Dunkelflaute(r_full,l_full,'wind_onshore_opt')$(ord(l_full) = (((24 - %elmod_starthour%) * %elmod_nthhour% + %elmod_starthour%) + iterator)) = 0.1;
+Dunkelflaute(r_full,l_full,'wind_offshore_deep')$(ord(l_full) = (((24 - %elmod_starthour%) * %elmod_nthhour% + %elmod_starthour%) + iterator)) = 0.1;
 
 *Depending on the length of the total time set the length of the dunkelflaute are included
 iterator${%elmod_nthhour% gt 97 } = iterator + 8 ;
@@ -234,8 +257,11 @@ smoothing_range('wind_onshore_inf') = 2;
 smoothing_range('pv_avg') = 1;
 smoothing_range('wind_onshore_avg') = 2;
 smoothing_range('pv_opt') = 1;
+smoothing_range('pv_tracking') = 1;
 smoothing_range('wind_onshore_opt') = 2;
 smoothing_range('wind_offshore') = 2;
+smoothing_range('wind_offshore_shallow') = 2;
+smoothing_range('wind_offshore_deep') = 2;
 smoothing_range('mobility_psng') = 3;
 smoothing_range('heat_low') = 3;
 smoothing_range('heat_high') = 3;
@@ -254,8 +280,11 @@ smoothing_range('wind_onshore_inf') = 0;
 smoothing_range('pv_avg') = 0;
 smoothing_range('wind_onshore_avg') = 0;
 smoothing_range('pv_opt') = 0;
+smoothing_range('pv_tracking') = 0;
 smoothing_range('wind_onshore_opt') = 0;
 smoothing_range('wind_offshore') = 0;
+smoothing_range('wind_offshore_shallow') = 0;
+smoothing_range('wind_offshore_deep') = 0;
 smoothing_range('mobility_psng') = 0;
 smoothing_range('heat_low') = 0;
 smoothing_range('heat_high') = 0;
@@ -272,8 +301,11 @@ smoothing_range('wind_onshore_inf') = 4;
 smoothing_range('pv_avg') = 1;
 smoothing_range('wind_onshore_avg') = 4;
 smoothing_range('pv_opt') = 1;
+smoothing_range('pv_tracking') = 1;
 smoothing_range('wind_onshore_opt') = 4;
 smoothing_range('wind_offshore') = 4;
+smoothing_range('wind_offshore_shallow') = 4;
+smoothing_range('wind_offshore_deep') = 4;
 smoothing_range('mobility_psng') = 3;
 smoothing_range('heat_low') = 3;
 smoothing_range('heat_high') = 3;
@@ -290,8 +322,11 @@ smoothing_range('wind_onshore_inf') = 3;
 smoothing_range('pv_avg') = 1;
 smoothing_range('wind_onshore_avg') = 3;
 smoothing_range('pv_opt') = 1;
+smoothing_range('pv_tracking') = 1;
 smoothing_range('wind_onshore_opt') = 3;
 smoothing_range('wind_offshore') = 3;
+smoothing_range('wind_offshore_shallow') = 3;
+smoothing_range('wind_offshore_deep') = 3;
 smoothing_range('mobility_psng') = 3;
 smoothing_range('heat_low') = 3;
 smoothing_range('heat_high') = 3;
@@ -407,11 +442,13 @@ CapacityFactor(r,'Res_Wind_Offshore_Transitional',l,y) = ScaledCountryData(r,l,'
 
 CapacityFactor(r,'Res_pv_utility_avg',l,y) = ScaledCountryData(r,l,'pv_avg');
 CapacityFactor(r,'Res_Wind_Onshore_avg',l,y) = ScaledCountryData(r,l,'wind_onshore_avg');
-CapacityFactor(r,'Res_Wind_Offshore_Shallow',l,y) = ScaledCountryData(r,l,'wind_offshore')*0.825;
+CapacityFactor(r,'Res_Wind_Offshore_Shallow',l,y) = ScaledCountryData(r,l,'wind_offshore_shallow');
 
 CapacityFactor(r,'Res_pv_utility_inf',l,y) = ScaledCountryData(r,l,'pv_inf');
 CapacityFactor(r,'Res_Wind_Onshore_inf',l,y) = ScaledCountryData(r,l,'wind_onshore_inf');
-CapacityFactor(r,'Res_Wind_Offshore_Deep',l,y) = ScaledCountryData(r,l,'wind_offshore')*1.15;
+CapacityFactor(r,'Res_Wind_Offshore_Deep',l,y) = ScaledCountryData(r,l,'wind_offshore_deep');
+
+CapacityFactor(r,'Res_pv_utility_tracking',l,y) = ScaledCountryData(r,l,'pv_tracking');
 
 CapacityFactor(r,'Res_Hydro_Small',l,y) = ScaledCountryData(r,l,'hydro_ror');
 
@@ -426,12 +463,13 @@ CapacityFactor(r,'Res_Wind_Offshore_Transitional',l,y) = CountryData(r,l,'wind_o
 
 CapacityFactor(r,'Res_pv_utility_avg',l,y) = CountryData(r,l,'pv_avg');
 CapacityFactor(r,'Res_Wind_Onshore_avg',l,y) = CountryData(r,l,'wind_onshore_avg');
-CapacityFactor(r,'Res_Wind_Offshore_Shallow',l,y) = CountryData(r,l,'wind_offshore')*0.825;
+CapacityFactor(r,'Res_Wind_Offshore_Shallow',l,y) = CountryData(r,l,'wind_offshore_shallow');
 
 CapacityFactor(r,'Res_pv_utility_inf',l,y) = CountryData(r,l,'pv_inf');
 CapacityFactor(r,'Res_Wind_Onshore_inf',l,y) = CountryData(r,l,'wind_onshore_inf');
-CapacityFactor(r,'Res_Wind_Offshore_Deep',l,y) = CountryData(r,l,'wind_offshore')*1.15;
+CapacityFactor(r,'Res_Wind_Offshore_Deep',l,y) = CountryData(r,l,'wind_offshore_deep');
 
+CapacityFactor(r,'Res_pv_utility_tracking',l,y) = CountryData(r,l,'pv_tracking');
 CapacityFactor(r,'Res_Hydro_Small',l,y) = CountryData(r,l,'hydro_ror');
 );
 

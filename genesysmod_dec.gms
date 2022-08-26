@@ -1,10 +1,10 @@
 * ###################### genesysmod_dec.gms #######################
 *
-* GENeSYS-MOD v3.0 [Global Energy System Model]  ~ December 2020
+* GENeSYS-MOD v3.1 [Global Energy System Model]  ~ March 2022
 *
 * Based on OSEMOSYS 2011.07.07 conversion to GAMS by Ken Noble, Noble-Soft Systems - August 2012
 *
-* Updated to newest OSeMOSYS-Version (2016.08) and further improved with additional equations 2016 - 2020
+* Updated to newest OSeMOSYS-Version (2016.08) and further improved with additional equations 2016 - 2022
 * by Konstantin Löffler, Thorsten Burandt, Karlo Hainsch
 *
 * #############################################################
@@ -29,14 +29,14 @@
 
 $offOrder
 
-$ifthen %timeseries% == elmod
+$ifthen.dec_timeseries %timeseries% == elmod
 set TIMESLICE_FULL /1*8760/;
 alias (l_full,ll_full,TIMESLICE_FULL);
 
 set DAILYTIMEBRACKET /1*24/;
 alias (lh,DAILYTIMEBRACKET,lhlh);
 
-$else
+$else.dec_timeseries
 set HOUR /1*8760/
 alias (h,hh,HOUR);
 
@@ -45,7 +45,7 @@ alias (l_full,ll_full,TIMESLICE_FULL);
 
 set DAILYTIMEBRACKET;
 alias (lh,DAILYTIMEBRACKET,lhlh);
-$endif
+$endif.dec_timeseries
 
 set TIMESLICE(l_full);
 alias (l,ll,TIMESLICE);
@@ -62,19 +62,20 @@ alias (REGION_FULL,r_full,rr_full);
 set REGION(REGION_FULL);
 alias (REGION,r,rr)
 
-set TECHNOLOGY /Infeasability_Power,
-                Infeasability_HLI,
-                Infeasability_HMI,
-                Infeasability_HHI,
-                Infeasability_HRI,
-                Infeasability_Mob_pass, Infeasability_Mob_freight /;
+set TECHNOLOGY /Infeasibility_Power,
+                Infeasibility_HLI,
+                Infeasibility_HMI,
+                Infeasibility_HHI,
+                Infeasibility_HRI,
+                Infeasibility_Mob_Passenger,
+                Infeasibility_Mob_Freight /;
 alias (t,TECHNOLOGY);
 
-set DummyTechnology(TECHNOLOGY)
+set DummyTechnology(TECHNOLOGY);
 
 set FUEL;
-alias (f,FUEL);
-set SECTOR;
+alias (f,ff,FUEL);
+set SECTOR /Infeasibility/;
 alias (se,sse,SECTOR);
 set EMISSION;
 alias (e,EMISSION);
@@ -101,7 +102,9 @@ alias (mt,MODALTYPE);
 *
 parameter StartYear Defines the first year of the modeling horizon;
 parameter YearSplit(TIMESLICE_FULL,y_full);
-parameter DiscountRate(REGION_FULL);
+parameter GeneralDiscountRate(REGION_FULL);
+parameter SocialDiscountRate(REGION_FULL);
+parameter TechnologyDiscountRate(REGION_FULL,TECHNOLOGY);
 
 *
 * ####### Demands #############
@@ -127,6 +130,7 @@ parameter CapacityOfOneTechnologyUnit(y_full, TECHNOLOGY, REGION_FULL);
 parameter TagDispatchableTechnology(TECHNOLOGY);
 parameter BaseYearProduction(TECHNOLOGY,FUEL,YEAR_FULL);
 parameter RegionalBaseYearProduction(REGION_FULL,TECHNOLOGY,FUEL,YEAR_FULL);
+parameter TagElectricTechnology(TECHNOLOGY);
 
 parameter RegionalCCSLimit(REGION_FULL);
 
@@ -163,6 +167,7 @@ parameter TotalAnnualMinCapacity(REGION_FULL,TECHNOLOGY,YEAR_FULL);
 *
 parameter TagTechnologyToSector(TECHNOLOGY,SECTOR);
 parameter AnnualSectoralEmissionLimit(EMISSION,SECTOR,YEAR_FULL);
+parameter TagDemandFuelToSector(FUEL,SECTOR);
 
 *
 * ######## Investment Constraints #############
@@ -255,23 +260,34 @@ positive variable TotalCapacityAnnual(y_full,TECHNOLOGY,REGION_FULL);
 * ############### Activity Variables #############
 *
 positive variable RateOfActivity(y_full,TIMESLICE_FULL,TECHNOLOGY,MODE_OF_OPERATION,REGION_FULL);
-positive variable RateOfTotalActivity(y_full,TIMESLICE_FULL,TECHNOLOGY,REGION_FULL);
+
+*positive variable RateOfTotalActivity(y_full,TIMESLICE_FULL,TECHNOLOGY,REGION_FULL);
+
 positive variable TotalTechnologyAnnualActivity(y_full,TECHNOLOGY,REGION_FULL);
+
 positive variable TotalAnnualTechnologyActivityByMode(y_full,TECHNOLOGY,MODE_OF_OPERATION,REGION_FULL);
-positive variable RateOfProductionByTechnologyByMode(y_full,TIMESLICE_FULL,TECHNOLOGY,MODE_OF_OPERATION,FUEL,REGION_FULL);
-positive variable RateOfProductionByTechnology(y_full,TIMESLICE_FULL,TECHNOLOGY,FUEL,REGION_FULL);
-positive variable ProductionByTechnology(y_full,TIMESLICE_FULL,TECHNOLOGY,FUEL,REGION_FULL);
+
+*positive variable RateOfProductionByTechnologyByMode(y_full,TIMESLICE_FULL,TECHNOLOGY,MODE_OF_OPERATION,FUEL,REGION_FULL);
+*positive variable RateOfUseByTechnologyByMode(y_full,TIMESLICE_FULL,TECHNOLOGY,MODE_OF_OPERATION,FUEL,REGION_FULL);
+
+*positive variable RateOfProductionByTechnology(y_full,TIMESLICE_FULL,TECHNOLOGY,FUEL,REGION_FULL);
+*positive variable RateOfUseByTechnology(y_full,TIMESLICE_FULL,TECHNOLOGY,FUEL,REGION_FULL);
+
+*positive variable ProductionByTechnology(y_full,TIMESLICE_FULL,TECHNOLOGY,FUEL,REGION_FULL);
+*positive variable UseByTechnology(y_full,TIMESLICE_FULL,TECHNOLOGY,FUEL,REGION_FULL);
+
+*positive variable RateOfProduction(y_full,TIMESLICE_FULL,FUEL,REGION_FULL);
+*positive variable RateOfUse(y_full,TIMESLICE_FULL,FUEL,REGION_FULL);
+
 positive variable ProductionByTechnologyAnnual(y_full,TECHNOLOGY,FUEL,REGION_FULL);
-positive variable RateOfProduction(y_full,TIMESLICE_FULL,FUEL,REGION_FULL);
-positive variable Production(y_full,TIMESLICE_FULL,FUEL,REGION_FULL);
-positive variable RateOfUseByTechnologyByMode(y_full,TIMESLICE_FULL,TECHNOLOGY,MODE_OF_OPERATION,FUEL,REGION_FULL);
-positive variable RateOfUseByTechnology(y_full,TIMESLICE_FULL,TECHNOLOGY,FUEL,REGION_FULL);
 positive variable UseByTechnologyAnnual(y_full,TECHNOLOGY,FUEL,REGION_FULL);
-positive variable RateOfUse(y_full,TIMESLICE_FULL,FUEL,REGION_FULL);
-positive variable UseByTechnology(y_full,TIMESLICE_FULL,TECHNOLOGY,FUEL,REGION_FULL);
-positive variable Use(y_full,TIMESLICE_FULL,FUEL,REGION_FULL);
-positive variable ProductionAnnual(y_full,FUEL,REGION_FULL);
-positive variable UseAnnual(y_full,FUEL,REGION_FULL);
+
+*positive variable Production(y_full,TIMESLICE_FULL,FUEL,REGION_FULL);
+*positive variable Use(y_full,TIMESLICE_FULL,FUEL,REGION_FULL);
+
+*positive variable ProductionAnnual(y_full,FUEL,REGION_FULL);
+*positive variable UseAnnual(y_full,FUEL,REGION_FULL);
+
 positive variable TotalActivityPerYear(REGION_FULL,TIMESLICE_FULL,TECHNOLOGY,YEAR_FULL);
 positive variable Curtailment(y_full,TIMESLICE_FULL,f,r_full);
 positive variable CurtailmentAnnual(y_full,f,r_full);
@@ -380,7 +396,7 @@ parameter TrajectoryUpperLimit(y_full);
 positive variable DemandSplitByModalType(MODALTYPE,TIMESLICE_FULL,REGION_FULL,FUEL,YEAR_FULL);
 positive variable ProductionSplitByModalType(MODALTYPE,TIMESLICE_FULL,REGION_FULL,FUEL,YEAR_FULL);
 
-$ifthen %switch_ramping% == 1
+$ifthen.dec_ramping %switch_ramping% == 1
 *
 * ######## Ramping #############
 *
@@ -397,24 +413,29 @@ positive variable ProductionDownChangeInTimeslice(YEAR_FULL,TIMESLICE_FULL,FUEL,
 positive variable AnnualProductionChangeCost(y_full,TECHNOLOGY,REGION_FULL);
 positive variable DiscountedAnnualProductionChangeCost(y_full,TECHNOLOGY,REGION_FULL);
 
-$endif
+$endif.dec_ramping
 
 Parameter PhaseOut(YEAR_FULL) this is an upper limit for fossil generation based on the previous year - to remove choose large value
-/        2020    2
-         2025    2
-         2030    2
-         2035    2
-         2040    2
+/        2020    3
+         2025    3
+         2030    3
+         2035    2.5
+         2040    2.5
          2045    2
          2050    2
 /
 PhaseIn(YEAR_FULL) this is a lower bound for renewable integration based on the previous year - to remove choose 0
 /        2020    1
-         2025    0.85
-         2030    0.85
-         2035    0.85
-         2040    0.85
-         2045    0.85
-         2050    0.85
+         2025    0.8
+         2030    0.7
+         2035    0.7
+         2040    0.7
+         2045    0.6
+         2050    0.5
 /;
 
+
+Parameter BaseYearSlack(f);
+Positive Variable BaseYearOvershoot(r_full,t,f,y_full);
+
+positive variable DiscountedSalvageValueTransmission(y_full,r_full); 
